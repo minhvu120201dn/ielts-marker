@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IELTS Marker</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>IELTS Marker</h1>
+    <p class="sub">Each criterion is scored as its own decision against the band descriptors.</p>
+    <div id="status" class="status"></div>
+    <nav>
+      <button class="tab active" data-tab="writing">Writing</button>
+      <button class="tab" data-tab="speaking">Speaking</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- WRITING -->
+    <section id="writing" class="panel active">
+      <div class="row">
+        <label>Task
+          <select id="w-task">
+            <option value="task1">Task 1 (Academic report, 150+ words)</option>
+            <option value="task2" selected>Task 2 (Essay, 250+ words)</option>
+          </select>
+        </label>
+      </div>
+      <label>Task prompt
+        <textarea id="w-prompt" rows="4" placeholder="Paste the question exactly as given."></textarea>
+      </label>
+      <label id="w-image-wrap" class="hidden">Chart / diagram image (optional, lets the model check your data)
+        <input type="file" id="w-image" accept="image/*" />
+      </label>
+      <label>Your answer <span id="w-count" class="muted">0 words</span>
+        <textarea id="w-response" rows="16" placeholder="Paste your answer here."></textarea>
+      </label>
+      <div class="row">
+        <label class="inline"><input type="checkbox" id="w-feedback" checked /> Written feedback and corrections</label>
+        <button id="w-mark" class="primary">Mark writing</button>
+      </div>
+      <div id="w-combined" class="combined hidden"></div>
+      <div id="w-result"></div>
+    </section>
+
+    <!-- SPEAKING -->
+    <section id="speaking" class="panel">
+      <div class="row">
+        <label>Part
+          <select id="s-part">
+            <option value="1">Part 1 (Introduction and interview)</option>
+            <option value="2" selected>Part 2 (Long turn, 1-2 min)</option>
+            <option value="3">Part 3 (Discussion)</option>
+          </select>
+        </label>
+      </div>
+      <label>Examiner question(s) or cue card
+        <textarea id="s-questions" rows="4" placeholder="Describe a place you visited that..."></textarea>
+      </label>
+
+      <div class="recorder">
+        <button id="s-record">● Record</button>
+        <span id="s-timer" class="muted">0:00</span>
+        <span class="muted">or</span>
+        <input type="file" id="s-file" accept="audio/*" />
+        <audio id="s-audio" controls class="hidden"></audio>
+      </div>
+      <button id="s-transcribe" disabled>Transcribe</button>
+
+      <div id="s-metrics" class="metrics hidden"></div>
+      <label>Transcript (you can fix transcription mistakes, but keep your own errors and fillers)
+        <textarea id="s-transcript" rows="8"></textarea>
+      </label>
+      <div class="note">
+        <strong>About Pronunciation:</strong> the decision model reads text, not sound. Its Pronunciation band is a rough
+        estimate from speech rate, pauses and transcription glitches. If a teacher has rated your pronunciation, enter it here
+        and it replaces the estimate.
+        <label class="inline">Pronunciation band from a human
+          <select id="s-pron">
+            <option value="">(use estimate)</option>
+            <option>9</option><option>8</option><option>7</option><option>6</option><option>5</option><option>4</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label class="inline"><input type="checkbox" id="s-feedback" checked /> Written feedback and corrections</label>
+        <button id="s-mark" class="primary">Mark speaking</button>
+      </div>
+      <div id="s-result"></div>
+    </section>
+  </main>
+
+  <footer class="muted">
+    Practice tool only. Scores are estimates and are not official IELTS results.
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>

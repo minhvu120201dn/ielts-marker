@@ -1,0 +1,13 @@
+{
+  "name": "ielts-marker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "IELTS Writing and Speaking marker that scores each criterion as a separate OpenAI Decisions API question",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "MOCK=1 node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20" }
+}
