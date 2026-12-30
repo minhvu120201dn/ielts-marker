@@ -26,7 +26,7 @@ const PAPER = { R: { parts: T.passages, key: T.key, either: T.either || [], show
 const LETTERS = 'ABCDEFGHIJKLMNOP', words = (t) => (t.match(/\S*[\p{L}\p{N}]\S*/gu) || []).length;
 const range = (g) => Array.from({ length: g.q[1] - g.q[0] + 1 }, (_, i) => g.q[0] + i);
 const qs = (p) => p.groups.flatMap(range), all = () => now().parts.flatMap(qs);
-const norm = (s) => String(s || '').toLowerCase().replace(/[’‘`]/g, "'").replace(/[£$€;:!?"]/g, '').replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/[.,](?!\d)/g, '').replace(/[-–\s]+/g, ' ').trim();
+const norm = (s) => String(s || '').toLowerCase().replace(/[’‘`]/g, "'").replace(/(\d):(?=\d\d\b)/g, '$1.').replace(/[£$€;:!?"]/g, '').replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/[.,](?!\d)/g, '').replace(/[-–\s]+/g, ' ').trim();
 const either = (n) => now().either.find((e) => e.includes(n)); // questions whose answers can be in any order
 function right(n) {
   const a = norm(S[K].a[n]), P = now(), e = either(n);
