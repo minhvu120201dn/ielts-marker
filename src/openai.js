@@ -1,8 +1,8 @@
 // All model calls live here. API keys never leave the server.
 //
 // Two providers:
-//   * "chat"   - any OpenAI-compatible chat endpoint, e.g. a Bifrost gateway serving Qwen
-//                (set LLM_BASE_URL + LLM_API_KEY). Decisions are emulated per question
+//   * "chat"   - any OpenAI-compatible chat endpoint, direct or through a gateway
+//                (set LLM_BASE_URL + LLM_API_KEY + LLM_MODEL). Decisions are emulated per question
 //                with one-token answers and logprobs, see src/chat-decide.js.
 //   * "openai" - OpenAI's Decisions API (set OPENAI_API_KEY).
 // With neither, the app runs in demo mode with placeholder scores.

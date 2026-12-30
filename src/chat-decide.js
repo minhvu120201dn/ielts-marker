@@ -1,5 +1,5 @@
-// "Decision model" on top of any OpenAI-compatible chat endpoint (e.g. a Bifrost
-// gateway serving Qwen through vLLM).
+// "Decision model" on top of any OpenAI-compatible chat endpoint: a provider's own
+// API, a self-hosted server such as vLLM, or a gateway in front of either.
 //
 // It reproduces what the OpenAI Decisions API does:
 //   * every question (criterion band or yes/no check) is answered by its own call,
@@ -11,28 +11,27 @@
 // If the endpoint does not return logprobs, it falls back to the generated digit.
 
 const BASE = () => (process.env.LLM_BASE_URL || '').replace(/\/+$/, '');
-const MODEL = () => process.env.LLM_MODEL || 'vllm/qwen4-35b-a3b';
+const MODEL = () => process.env.LLM_MODEL || '';
 const CONCURRENCY = () => Math.max(1, Number(process.env.LLM_CONCURRENCY || 4));
 // Logprobs vary a little between runs even at temperature 0, so each band
 // question is asked several times and the probabilities are averaged.
 const SAMPLES = () => Math.max(1, Number(process.env.LLM_SAMPLES || 3));
-// How to switch off "thinking" for reasoning models:
-//   reasoning_effort (default)   -> "reasoning_effort": "none"   (Bifrost + Qwen4)
-//   chat_template_kwargs         -> {"enable_thinking": false}   (plain vLLM + Qwen3)
-//   off                          -> send nothing
-const THINKING_PARAM = () => process.env.LLM_THINKING_PARAM || 'reasoning_effort';
-// Extra headers as JSON. Default turns off Bifrost's auto-attached MCP tools,
-// which otherwise make the model answer with a tool call instead of a digit.
+// How to switch off "thinking" on reasoning models (answers must be one token):
+//   off (default)          -> send nothing
+//   reasoning_effort       -> "reasoning_effort": "none"
+//   chat_template_kwargs   -> "chat_template_kwargs": {"enable_thinking": false}  (vLLM chat templates)
+const THINKING_PARAM = () => process.env.LLM_THINKING_PARAM || 'off';
+// Optional extra request headers as JSON, for endpoints that need them.
 function extraHeaders() {
-  if (process.env.LLM_EXTRA_HEADERS === undefined) return { 'x-bf-mcp-include-tools': '' };
   try {
     return JSON.parse(process.env.LLM_EXTRA_HEADERS || '{}');
   } catch {
-    throw new Error('LLM_EXTRA_HEADERS must be JSON, e.g. {"x-bf-mcp-include-tools":""}');
+    throw new Error('LLM_EXTRA_HEADERS must be a JSON object of header names and values');
   }
 }
 
 async function chat(body) {
+  if (!MODEL()) throw Object.assign(new Error('Set LLM_MODEL in .env to the model id your endpoint serves.'), { status: 500 });
   const payload = { model: MODEL(), temperature: 0, ...body };
   const tp = THINKING_PARAM();
   if (tp === 'reasoning_effort') payload.reasoning_effort = 'none';

@@ -1,4 +1,4 @@
-// Tests the Qwen/OpenAI-compatible "decision" emulation against a fake gateway.
+// Tests the OpenAI-compatible "decision" emulation against a fake endpoint.
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http');
@@ -10,7 +10,7 @@ function fakeGateway(handler) {
     req.on('data', (c) => (b += c));
     req.on('end', () => {
       const body = JSON.parse(b);
-      seen.push({ body, auth: req.headers.authorization, mcp: req.headers['x-bf-mcp-include-tools'] });
+      seen.push({ body, auth: req.headers.authorization, extra: req.headers['x-extra'] });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(handler(body)));
     });
@@ -25,6 +25,9 @@ async function withGateway(handler, fn) {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   process.env.LLM_BASE_URL = `http://127.0.0.1:${srv.address().port}/v1`;
   process.env.LLM_API_KEY = 'test-key';
+  process.env.LLM_MODEL = 'test-model';
+  process.env.LLM_THINKING_PARAM = 'reasoning_effort';
+  process.env.LLM_EXTRA_HEADERS = '{"x-extra":"on"}';
   delete require.cache[require.resolve('../src/chat-decide')];
   try { await fn(require('../src/chat-decide'), seen); } finally { srv.close(); }
 }
@@ -48,7 +51,7 @@ test('band score = probability-weighted digits; predicates from Yes/No', async (
       assert.strictEqual(seen.length, qs.length * 3); // every question sampled 3x
       assert.strictEqual(seen[0].auth, 'Bearer test-key');
       assert.strictEqual(seen[0].body.reasoning_effort, 'none');
-      assert.strictEqual(seen[0].mcp, ''); // Bifrost tools opted out
+      assert.strictEqual(seen[0].extra, 'on'); // LLM_EXTRA_HEADERS applied
       // every call shares the same prefix containing ALL criteria
       const sys = new Set(seen.map((s) => s.body.messages[0].content));
       assert.strictEqual(sys.size, 1);
