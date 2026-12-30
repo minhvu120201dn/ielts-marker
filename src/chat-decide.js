@@ -184,7 +184,7 @@ async function decide({ input, questions, rules }) {
   return { model: MODEL(), answers, usage };
 }
 
-async function generate({ instructions, input, maxTokens = 1800 }) {
+async function generate({ instructions, input, maxTokens = Number(process.env.FEEDBACK_MAX_TOKENS || 3000) }) {
   const data = await chat({
     messages: [
       { role: 'system', content: instructions },
@@ -193,7 +193,9 @@ async function generate({ instructions, input, maxTokens = 1800 }) {
     max_tokens: maxTokens,
     temperature: 0.2,
   });
-  return stripThink(data.choices?.[0]?.message?.content);
+  const choice = data.choices?.[0];
+  const text = stripThink(choice?.message?.content);
+  return choice?.finish_reason === 'length' ? `${text}\n\n_(Feedback was cut off at the length limit.)_` : text;
 }
 
 module.exports = { decide, generate, distribution, MODEL };

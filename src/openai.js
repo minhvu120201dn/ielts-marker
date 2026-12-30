@@ -125,7 +125,7 @@ async function explain({ module, input, result }) {
     'For each criterion: explain in 2-3 sentences why it sits at that band, then list up to 5 specific issues as "original -> correction", then give the single most useful change to reach the next band.',
     'Put each issue under the criterion it belongs to: grammar errors (agreement, tense, articles) only under Grammatical Range and Accuracy; word choice, collocation and spelling only under Lexical Resource; ideas, position and support under Task Response/Achievement; linking and paragraphing under Coherence and Cohesion. Do not repeat the same issue in two sections.',
     'Quote the candidate EXACTLY: copy the words character for character from the response. Never invent or paraphrase a quotation; if you cannot quote, describe the issue instead.',
-    'Be concise and concrete. Use Markdown headings per criterion.',
+    'Be concise and concrete. Use Markdown headings per criterion. Only mention fillers, errors or words that actually appear in the candidate\'s text.',
     `Decision-model checks:\n${failed}`,
   ].join('\n');
   if (PROVIDER === 'chat') return chatDecide.generate({ instructions, input });

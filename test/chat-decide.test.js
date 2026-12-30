@@ -74,3 +74,13 @@ test('falls back to the generated digit when logprobs are missing', async () => 
     }
   );
 });
+
+test('feedback flags a reply cut off by the token limit', async () => {
+  await withGateway(
+    () => ({ choices: [{ message: { content: 'Partial feedback' }, finish_reason: 'length' }] }),
+    async (cd) => {
+      const t = await cd.generate({ instructions: 'x', input: 'y' });
+      assert.match(t, /cut off/);
+    }
+  );
+});
