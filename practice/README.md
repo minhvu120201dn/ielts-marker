@@ -36,7 +36,7 @@ Progress is saved in the browser under `ielts-` + `id`. The library finds it fro
 
 | Field | Meaning |
 |---|---|
-| `passages` | Reading passages: `title`, `lead`, `paras` (text, a list of texts, or `{ "h": "Heading" }`), `letters` (label paragraphs A, B, C), `note` (footnotes), `groups` |
+| `passages` | Reading passages: `title`, `lead`, `paras` (text, a list of texts, or `{ "h": "Heading" }`), `letters` (label paragraphs A, B, C), `note` (footnotes), `groups`. These texts may hold `<i>` and `<b>`; other markup shows as typed |
 | `key` | Reading answers: `{ "1": ["jewellery", "jewelry"], ... }`. Any listed spelling counts |
 | `either` | Questions whose answers may come in any order: `[[20, 21]]` |
 | `listening` | `parts` (`audio`, `wait` seconds after the part, `script` images, `groups`), `key`, `either`, `show` (how to print an answer) |

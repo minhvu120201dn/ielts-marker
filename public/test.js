@@ -287,7 +287,7 @@ function nav() {
   }
   el.innerHTML = now().parts.map((p, i) => {
     const l = qs(p), cur = i === o.part;
-    return `<div class="pt ${cur ? 'cur' : ''}"><button data-p="${i}"><b>Part ${i + 1}</b>${cur ? '' : `<span>${o.done ? `${score(l)} of ${l.length} correct` : `${l.filter((n) => o.a[n]).length} of ${l.length} questions`}</span>`}</button>${cur ? `<div class="qns">${l.map((n) =>
+    return `<div class="pt ${cur ? 'cur' : ''}"><button data-p="${i}"><b>Part ${i + 1}</b>${cur ? '' : `<span>${o.done ? `${score(l)} of ${l.length}<em> correct</em>` : `${l.filter((n) => o.a[n]).length} of ${l.length}<em> questions</em>`}</span>`}</button>${cur ? `<div class="qns">${l.map((n) =>
       `<button class="qn ${o.done ? mark(n) : o.a[n] ? 'done' : ''} ${o.flag[n] && !o.done ? 'flag' : ''} ${n === at ? 'at' : ''}" data-n="${n}" aria-label="Question ${n}${o.a[n] ? ', answered' : ''}${o.flag[n] ? ', flagged' : ''}">${n}</button>`).join('')}</div>` : ''}</div>`;
   }).join('');
   el.scrollLeft = x;
@@ -463,13 +463,14 @@ $('#padx').onclick = () => { // plain highlights on this screen; notes stay
 
 /* ---------- reading ---------- */
 const list = (x) => (Array.isArray(x) ? x : x ? [x] : []);
+const rich = (x) => esc(x).replace(/&lt;(\/?[ib])&gt;/g, '<$1>'); // book text may hold <i> and <b>, nothing else
 function reading() {
   K = 'R';
   const R = S.R, i = R.part, p = T.passages[i], l = qs(p);
   let n = -1;
   const para = (t) => {
-    if (t.h) return `<h3>${esc(t.h)}</h3>`;
-    const body = list(t).map((x) => `<p>${esc(x)}</p>`).join('');
+    if (t.h) return `<h3>${rich(t.h)}</h3>`;
+    const body = list(t).map((x) => `<p>${rich(x)}</p>`).join('');
     if (!p.letters) return body;
     n++;
     return `<div class="let"><b>${LETTERS[n]}</b><div>${body}</div></div>`;
@@ -477,7 +478,7 @@ function reading() {
   shell('R', {
     tabs: ['Passage', 'Questions'],
     left: `<div class="intro"><b class="p">Part ${i + 1}</b><h1>Reading Passage ${i + 1}</h1><p>You should spend about 20 minutes on <b>Questions ${l[0]}–${l.at(-1)}</b>, which are based on Reading Passage ${i + 1} below.</p></div>
-      <div class="zone" data-z="${i}"><h2>${esc(p.title)}</h2>${p.lead ? `<p class="lead">${esc(p.lead)}</p>` : ''}${p.paras.map(para).join('')}${list(p.note).map((x) => `<p class="foot">${esc(x)}</p>`).join('')}</div>`,
+      <div class="zone" data-z="${i}"><h2>${rich(p.title)}</h2>${p.lead ? `<p class="lead">${rich(p.lead)}</p>` : ''}${p.paras.map(para).join('')}${list(p.note).map((x) => `<p class="fnote">${rich(x)}</p>`).join('')}</div>`,
     right: questions(i, p),
     end: () => submit(R, '', endR),
   });
