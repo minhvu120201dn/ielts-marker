@@ -253,7 +253,7 @@ const num = (n, t = n) => `<span class="bdg ${mark(n)}">${t}</span>`;
 const verdict = (n) => (S[K].done ? `<span class="res ${right(n) ? 'ok' : 'bad'}">${right(n) ? icon('check', 18) : 'Answer: ' + esc(keyText(n))}</span>` : '');
 const flagB = (n) => (S[K].done ? '' : `<button class="ib flagb" data-flag="${n}" aria-pressed="${!!S[K].flag[n]}" title="Flag for review" aria-label="Flag question ${n} for review">${icon('bookmark', 19)}</button>`);
 // [[7]] in a group's HTML becomes answer box 7. [[7£]] puts a pound sign before the box.
-const gap = (html, f) => html.replace(/\[\[(\d+)(£?)\]\]( (?=[.,)]))?/g, (_, n, c) => `<span class="gap" id="q${n}"><span>${num(+n)}${c}${f(+n)}</span>${verdict(+n)}</span>`);
+const gap = (html, f) => html.replace(/\[\[(\d+)(£?)\]\](?: ([.,;:?!)’]+))?/g, (_, n, c, p) => `<span class="gap" id="q${n}"><span>${num(+n)}${c}${f(+n)}${p ? `<span class="pc">${p}</span>` : ''}</span>${verdict(+n)}</span>`);   // a full stop stays on the line of its box
 const optBox = (g, names) => `<div class="box">${g.boxTitle ? `<h4>${g.boxTitle}</h4>` : ''}<div class="${g.wide === false ? 'words' : 'opts'}">${g.opts.map((o, i) => (g.wide === false ? `<span><b>${names[i]}</b>&ensp;${o}</span>` : `<b>${names[i]}</b><span>${o}</span>`)).join('')}</div></div>`;
 function group(g) {
   const A = S[K].a, names = [...(g.letters || LETTERS)];
