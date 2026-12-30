@@ -45,8 +45,7 @@ test('band score = probability-weighted digits; predicates from Yes/No', async (
       assert.ok(Math.abs(tr.score - (6 * 0.6 + 7 * 0.3 + 5 * 0.1) / 1.0) < 0.02, String(tr.score));
       assert.ok(Math.abs(tr.confidence - 0.6) < 0.01);
       assert.ok(Math.abs(d.answers.find((a) => a.name === 't2_position').probability - 0.7) < 0.01);
-      const nScore = qs.filter((q) => q.type === 'score').length;
-      assert.strictEqual(seen.length, qs.length + nScore * 2); // band questions sampled 3x
+      assert.strictEqual(seen.length, qs.length * 3); // every question sampled 3x
       assert.strictEqual(seen[0].auth, 'Bearer test-key');
       assert.strictEqual(seen[0].body.reasoning_effort, 'none');
       assert.strictEqual(seen[0].mcp, ''); // Bifrost tools opted out

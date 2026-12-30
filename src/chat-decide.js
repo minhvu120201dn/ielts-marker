@@ -138,6 +138,15 @@ async function answerScoreOnce(prefix, input, q) {
 }
 
 async function answerPredicate(prefix, input, q) {
+  const runs = [];
+  for (let i = 0; i < SAMPLES(); i++) runs.push(await answerPredicateOnce(prefix, input, q));
+  const ok = runs.filter((r) => r.type === 'predicate');
+  if (!ok.length) return runs[0];
+  const usage = runs.reduce((u, r) => ({ prompt_tokens: u.prompt_tokens + (r.usage?.prompt_tokens || 0), completion_tokens: u.completion_tokens + (r.usage?.completion_tokens || 0) }), { prompt_tokens: 0, completion_tokens: 0 });
+  return { type: 'predicate', name: q.name, probability: ok.reduce((s, r) => s + r.probability, 0) / ok.length, samples: ok.length, usage };
+}
+
+async function answerPredicateOnce(prefix, input, q) {
   const data = await chat({
     messages: [
       { role: 'system', content: prefix },

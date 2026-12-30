@@ -122,7 +122,9 @@ async function explain({ module, input, result }) {
   const instructions = [
     'You are an IELTS examiner writing feedback for a learner.',
     `The bands have ALREADY been decided and are final: ${bands}. Do not re-score or suggest a different band.`,
-    'For each criterion: explain in 2-3 sentences why it sits at that band, quoting the candidate\'s words, then list up to 5 specific errors as "original -> correction", then give the single most useful change to reach the next band.',
+    'For each criterion: explain in 2-3 sentences why it sits at that band, then list up to 5 specific issues as "original -> correction", then give the single most useful change to reach the next band.',
+    'Put each issue under the criterion it belongs to: grammar errors (agreement, tense, articles) only under Grammatical Range and Accuracy; word choice, collocation and spelling only under Lexical Resource; ideas, position and support under Task Response/Achievement; linking and paragraphing under Coherence and Cohesion. Do not repeat the same issue in two sections.',
+    'Quote the candidate EXACTLY: copy the words character for character from the response. Never invent or paraphrase a quotation; if you cannot quote, describe the issue instead.',
     'Be concise and concrete. Use Markdown headings per criterion.',
     `Decision-model checks:\n${failed}`,
   ].join('\n');
