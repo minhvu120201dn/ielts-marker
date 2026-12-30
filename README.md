@@ -95,7 +95,9 @@ model rates and cost more than the marking itself.
 - `src/scoring.js`: builds the Decisions request, parses answers, rounding
 - `src/openai.js`: Decisions, transcription and feedback calls, plus demo mode
 - `server.js`: zero-dependency HTTP server
-- `public/`: the website
+- `public/`: the website. `style.css` and `common.js` (header, icons, marking result) are shared by every page
+- `public/test.js`, `public/test.css`: the practice test engine used by the pages in `practice/`
+- `practice/`: your own practice tests, not in git (see `practice/README.md`)
 
 ## Known limits
 

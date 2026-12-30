@@ -1,15 +1,17 @@
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const lastWriting = { task1: null, task2: null };
 
 // ---------- tabs & status ----------
-document.querySelectorAll('.tab').forEach((t) =>
-  t.addEventListener('click', () => {
-    document.querySelectorAll('.tab, .panel').forEach((el) => el.classList.remove('active'));
-    t.classList.add('active');
-    $(t.dataset.tab).classList.add('active');
-  })
-);
+// The tab is in the address (/#writing), so the practice test pages can link to it and Back works.
+const TABS = ['practice', 'writing', 'speaking'];
+function showTab() {
+  const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'practice';
+  document.querySelectorAll('.panel').forEach((el) => el.classList.toggle('active', el.id === tab));
+  document.querySelector('.site').innerHTML = siteHeader(tab);
+  if (tab === 'practice') drawPractice();
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', showTab);
 fetch('/api/status').then((r) => r.json()).then((s) => {
   const el = $('status');
   el.textContent = s.mock
@@ -18,59 +20,6 @@ fetch('/api/status').then((r) => r.json()).then((s) => {
   if (s.mock) el.classList.add('mock');
 });
 
-async function postJSON(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
-  return data;
-}
-
-// ---------- tiny Markdown renderer for feedback ----------
-function md(text) {
-  const lines = esc(text).split('\n');
-  let html = '', inList = false;
-  for (const line of lines) {
-    const li = line.match(/^\s*[-*]\s+(.*)/) || line.match(/^\s*\d+\.\s+(.*)/);
-    if (li) { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${inline(li[1])}</li>`; continue; }
-    if (inList) { html += '</ul>'; inList = false; }
-    const h = line.match(/^(#{1,4})\s+(.*)/);
-    if (h) html += `<h${h[1].length + 2}>${inline(h[2])}</h${h[1].length + 2}>`;
-    else if (line.trim()) html += `<p>${inline(line)}</p>`;
-  }
-  return html + (inList ? '</ul>' : '');
-}
-const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>').replace(/-&gt;/g, '→');
-
-// ---------- result rendering ----------
-function renderResult(el, r, label) {
-  const cards = r.criteria.map((c) => {
-    if (c.refused) return `<div class="card"><h3>${esc(c.name)}</h3><div class="band">–</div><div class="desc">Model declined: ${esc(c.reason)}</div></div>`;
-    const tags = [
-      c.borderline ? '<span class="tag">borderline</span>' : '',
-      c.lowReliability && !c.overridden ? '<span class="tag">text-only estimate</span>' : '',
-      c.overridden ? '<span class="tag">human rating</span>' : '',
-    ].join('');
-    const conf = c.confidence != null ? `<div class="bar" title="model confidence ${Math.round(c.confidence * 100)}%"><i style="width:${c.confidence * 100}%"></i></div>` : '';
-    return `<div class="card"><h3>${esc(c.name)}${tags}</h3>
-      <div class="band">${c.band}</div>
-      ${c.overridden ? '' : `<div class="raw">decision score ${c.raw}${c.confidence != null ? ` · confidence ${Math.round(c.confidence * 100)}%` : ''}</div>${conf}`}
-      <div class="desc">${esc(c.descriptor || '')}</div></div>`;
-  }).join('');
-  const checks = r.checks.map((c) => {
-    if (c.probability == null) return '';
-    const word = c.probability >= 0.65 ? 'Yes' : c.probability <= 0.35 ? 'No' : 'Unclear';
-    const good = c.negative ? word === 'No' : word === 'Yes';
-    const cls = word === 'Unclear' ? 'maybe' : good ? 'yes' : 'no';
-    return `<li><span class="${cls}">${word}</span> <span class="muted">(${c.criterion}, ${Math.round(c.probability * 100)}%)</span> ${esc(c.text)}</li>`;
-  }).join('');
-  el.innerHTML = `<div class="result">
-    <div class="overall"><span class="num">${r.overall ?? '–'}</span><span>${esc(label)}${r.wordCount != null ? ` · ${r.wordCount} words` : ''}</span></div>
-    <div class="cards">${cards}</div>
-    ${checks ? `<div class="checks"><b>Descriptor checks</b><ul>${checks}</ul></div>` : ''}
-    ${r.feedback ? `<div class="feedback">${md(r.feedback)}</div>` : ''}
-  </div>`;
-}
-
 function busy(btn, on, text) {
   btn.disabled = on;
   if (on) { btn.dataset.label = btn.textContent; btn.textContent = text; } else if (btn.dataset.label) btn.textContent = btn.dataset.label;
@@ -78,7 +27,6 @@ function busy(btn, on, text) {
 
 // ---------- writing ----------
 const wTask = $('w-task'), wResp = $('w-response');
-const countWords = (t) => (t.trim().match(/[A-Za-z0-9À-ɏ]+(?:['’-][A-Za-z0-9À-ɏ]+)*/g) || []).length;
 function updateCount() {
   const n = countWords(wResp.value), min = wTask.value === 'task1' ? 150 : 250;
   $('w-count').textContent = `${n} words${n < min ? ` (minimum ${min})` : ''}`;
@@ -104,7 +52,6 @@ $('w-mark').addEventListener('click', async () => {
   } finally { busy(btn, false); }
 });
 
-function roundIelts(x) { const w = Math.floor(x), f = x - w; return f < 0.25 ? w : f < 0.75 ? w + 0.5 : w + 1; }
 function showCombined() {
   const { task1, task2 } = lastWriting, el = $('w-combined');
   if (task1 == null || task2 == null) return;
@@ -201,10 +148,54 @@ $('s-mark').addEventListener('click', async () => {
   } finally { busy(btn, false); }
 });
 
-// ---------- listening & reading practice tests ----------
-fetch('/api/practice').then((r) => r.json()).then(({ tests }) => {
-  const el = $('p-list');
-  el.innerHTML = tests.length
-    ? tests.map((t) => `<a class="test" href="${esc(t.url)}" target="_blank" rel="noopener"><b>${esc(t.title)}</b><span>${esc(t.id)} · Listening · Reading · Writing</span></a>`).join('')
-    : '<p class="muted">No practice tests installed. Put each test in its own folder inside <code>practice/</code> (each with an index.html), then reload.</p>';
-});
+// ---------- practice test library ----------
+let practiceTests = null, paper = '';
+
+// What this browser has saved for one paper of a test.
+function paperStatus(folder, k) {
+  const s = practiceState(folder), o = s && s[k];
+  if (!o || !o.started) return { text: 'New' };
+  if (!o.done) return { text: 'In progress', got: true };
+  const h = (s.hist || []).filter((x) => x.k === PAPERS[k].name).map(readAttempt).pop();
+  if (k === 'W') return { text: h && h.b != null ? `Band ${bandText(h.b)}` : 'Written', got: true, b: h && h.b, d: h && h.d };
+  return { text: h && h.s != null ? (paper ? `${h.s}/40, band ${bandText(h.b)}` : `${h.s}/40`) : 'Done', got: true, b: h && h.b, d: h && h.d };
+}
+
+function drawPractice() {
+  const list = $('p-list');
+  if (!practiceTests) return;
+  $('p-chips').innerHTML = [['', 'All papers', 'layers', ''], ...Object.entries(PAPERS).map(([k, p]) => [k, p.name, p.icon, 'sk-' + k])]
+    .map(([k, name, ic, cls]) => `<button class="${cls}" data-paper="${k}" aria-pressed="${k === paper}">${icon(ic, 18)}${name}</button>`).join('');
+  if (!practiceTests.length) {
+    list.innerHTML = '<p class="empty">No practice tests installed. Put each test in its own folder inside <code>practice/</code> (each with an index.html), then reload.</p>';
+    return;
+  }
+
+  // "Some Book 21, Test 2" becomes tile "Test 2" on the card "Some Book 21". Newest book first.
+  const books = new Map();
+  for (const t of practiceTests) {
+    const cut = t.title.lastIndexOf(', '), book = cut > 0 ? t.title.slice(0, cut) : t.title;
+    if (!books.has(book)) books.set(book, []);
+    books.get(book).push({ ...t, label: cut > 0 ? t.title.slice(cut + 2) : 'Open the test' });
+  }
+  const order = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+  const pip = (t, k) => { const st = paperStatus(t.id, k); return `<span class="sk-${k} ${st.got ? 'got' : ''}" title="${PAPERS[k].name}">${icon(PAPERS[k].icon, 18)}${st.text}</span>`; };
+  list.innerHTML = [...books].sort((a, b) => order(b[0], a[0])).map(([book, tests]) => `<section class="sheet book">
+      <div class="cover">${esc(book)}<img src="${esc(tests[0].url)}cover.jpg" alt=""></div>
+      <div><h2>${esc(book)}</h2><div class="tiles">${tests.sort((a, b) => order(a.label, b.label)).map((t) =>
+        `<a class="tile ${paper ? 'sk-' + paper : ''}" href="${esc(t.url)}${paper ? '#' + PAPERS[paper].path : ''}"><b>${esc(t.label)}</b><div class="pips">${(paper ? [paper] : Object.keys(PAPERS)).map((k) => pip(t, k)).join('')}</div></a>`).join('')}</div></div>
+    </section>`).join('');
+  list.querySelectorAll('.cover img').forEach((img) => img.addEventListener('error', () => img.remove()));
+
+  // Newest band for each paper, and the latest attempts, across all tests.
+  const log = practiceTests.flatMap((t) => ((practiceState(t.id) || {}).hist || []).map((h) => ({ ...readAttempt(h), t }))).sort((a, b) => b.d - a.d);
+  const latest = Object.values(PAPERS).map((p, i) => [p, log.find((h) => h.k === p.name && h.b != null), Object.keys(PAPERS)[i]]).filter((x) => x[1]);
+  $('p-latest').classList.toggle('hidden', !latest.length);
+  $('p-latest').innerHTML = latest.map(([p, h, k]) => `<div class="sk-${k}">${icon(p.icon, 24)}<p><b>${bandText(h.b)}</b><span>Latest ${p.name} band</span></p></div>`).join('');
+  $('p-log').innerHTML = log.length ? `<section class="sheet"><h2>Your recent results</h2><div class="scroll"><table class="log"><tr><th>Date</th><th>Test</th><th>Paper</th><th>Result</th><th>Time</th></tr>${log.slice(0, 10).map((h) =>
+    `<tr><td>${esc(new Date(h.d).toLocaleDateString())}</td><td><a href="${esc(h.t.url)}">${esc(h.t.title)}</a></td><td>${esc(h.k)}</td><td>${esc(h.r)}</td><td>${esc(h.m)} min</td></tr>`).join('')}</table></div></section>` : '';
+}
+$('p-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-paper]'); if (b) { paper = b.dataset.paper; drawPractice(); } });
+
+fetch('/api/practice').then((r) => r.json()).then(({ tests }) => { practiceTests = tests; drawPractice(); });
+showTab();
