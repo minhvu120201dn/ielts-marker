@@ -49,3 +49,7 @@ button.recording { background:#dc2626; color:#fff; border-color:#dc2626; }
 .feedback { background:#fff; border:1px solid var(--line); border-radius:12px; padding:4px 20px 12px; margin-top:12px; }
 .error { color:#b91c1c; margin-top:12px; }
 footer { padding: 24px 20px 40px; font-size: 13px; }
+.tests { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin-top:12px; }
+.test { display:block; background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; color:var(--fg); text-decoration:none; }
+.test:hover { border-color:var(--accent); }
+.test span { display:block; font-size:13px; color:var(--muted); margin-top:4px; }

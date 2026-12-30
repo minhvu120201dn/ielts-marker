@@ -200,3 +200,11 @@ $('s-mark').addEventListener('click', async () => {
     out.innerHTML = `<div class="error">${esc(e.message)}</div>`;
   } finally { busy(btn, false); }
 });
+
+// ---------- listening & reading practice tests ----------
+fetch('/api/practice').then((r) => r.json()).then(({ tests }) => {
+  const el = $('p-list');
+  el.innerHTML = tests.length
+    ? tests.map((t) => `<a class="test" href="${esc(t.url)}" target="_blank" rel="noopener"><b>${esc(t.title)}</b><span>${esc(t.id)} · Listening · Reading · Writing</span></a>`).join('')
+    : '<p class="muted">No practice tests installed. Put each test in its own folder inside <code>practice/</code> (each with an index.html), then reload.</p>';
+});

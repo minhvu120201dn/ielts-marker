@@ -1,5 +1,11 @@
 // Runs the full HTTP flow in mock mode (no API key needed).
 process.env.MOCK = '1';
+const fsx = require('fs'), osx = require('os'), pathx = require('path');
+const PDIR = fsx.mkdtempSync(pathx.join(osx.tmpdir(), 'practice-'));
+fsx.mkdirSync(pathx.join(PDIR, 'cam-test', 'audio'), { recursive: true });
+fsx.writeFileSync(pathx.join(PDIR, 'cam-test', 'index.html'), '<html><head><title>Sample practice test</title></head></html>');
+fsx.writeFileSync(pathx.join(PDIR, 'cam-test', 'audio', 'part1.mp3'), Buffer.from('0123456789'));
+process.env.PRACTICE_DIR = PDIR;
 const test = require('node:test');
 const assert = require('node:assert');
 const { server } = require('../server');
@@ -21,6 +27,14 @@ test('end-to-end in mock mode', async (t) => {
   assert.strictEqual(s2.criteria.find((c) => c.code === 'P').band, 8);
   const trav = await fetch(base + '/..%2f..%2fetc/passwd');
   assert.strictEqual(trav.status, 404);
+  const list = await (await fetch(base + '/api/practice')).json();
+  assert.deepStrictEqual(list.tests, [{ id: 'cam-test', title: 'Sample practice test', url: '/practice/cam-test/' }]);
+  assert.strictEqual((await fetch(base + '/practice/cam-test/')).status, 200);
+  const part = await fetch(base + '/practice/cam-test/audio/part1.mp3', { headers: { Range: 'bytes=2-5' } });
+  assert.strictEqual(part.status, 206);
+  assert.strictEqual(await part.text(), '2345');
+  assert.strictEqual(part.headers.get('content-type'), 'audio/mpeg');
+  assert.strictEqual((await fetch(base + '/practice/..%2f..%2fetc%2fpasswd')).status, 404);
 });
 
 test('real provider without speech-to-text refuses instead of using the sample transcript', async () => {

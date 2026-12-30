@@ -10,6 +10,9 @@ services:
       TRANSCRIBE_API_KEY: ${WHISPER_API_KEY:-local-whisper-key}
     ports:
       - "127.0.0.1:3000:3000"   # only reachable from this computer
+    volumes:
+      # Listening/Reading practice tests stay on this computer (book content is copyrighted).
+      - ./practice:/app/practice:ro
     depends_on:
       - whisper
     restart: unless-stopped

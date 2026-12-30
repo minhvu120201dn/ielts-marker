@@ -21,7 +21,45 @@ const HOST = process.env.HOST || '127.0.0.1'; // Docker sets 0.0.0.0
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_JSON = 2 * 1024 * 1024; // essays + optional chart image
 const MAX_AUDIO = 25 * 1024 * 1024; // OpenAI transcription upload limit
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.json': 'application/json' };
+// Practice tests (Listening/Reading pages) live outside the repo: book content is copyrighted.
+const PRACTICE = path.resolve(process.env.PRACTICE_DIR || path.join(__dirname, 'practice'));
+
+function listPractice() {
+  if (!fs.existsSync(PRACTICE)) return [];
+  return fs
+    .readdirSync(PRACTICE, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && fs.existsSync(path.join(PRACTICE, d.name, 'index.html')))
+    .map((d) => {
+      const html = fs.readFileSync(path.join(PRACTICE, d.name, 'index.html'), 'utf8');
+      // Prefer the test's own name (embedded test data), then <title>, then the folder name.
+      const title = (html.match(/"name":\s*"([^"]{3,120})"/) || html.match(/<title>([^<]*)<\/title>/i) || [])[1] || d.name;
+      return { id: d.name, title: title.trim(), url: `/practice/${encodeURIComponent(d.name)}/` };
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+// Static files with HTTP Range support (audio seeking).
+function serveFile(req, res, root, rel) {
+  const file = path.normalize(path.join(root, rel));
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, { error: 'Not found' });
+  const size = fs.statSync(file).size;
+  const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? Number(m[1]) : size - Number(m[2]);
+    let end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start < 0) start = 0;
+    if (start > end || start >= size) {
+      res.writeHead(416, { 'Content-Range': `bytes */${size}` });
+      return res.end();
+    }
+    res.writeHead(206, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+    return fs.createReadStream(file, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size });
+  return fs.createReadStream(file).pipe(res);
+}
 
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
@@ -100,12 +138,20 @@ const server = http.createServer(async (req, res) => {
       const body = JSON.parse((await readBody(req, MAX_JSON)).toString('utf8') || '{}');
       return send(res, 200, await markSpeaking(body));
     }
+    if (req.method === 'GET' && url.pathname === '/api/practice') {
+      return send(res, 200, { tests: listPractice() });
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/practice/')) {
+      let rel = decodeURIComponent(url.pathname.slice('/practice/'.length));
+      if (rel === '' || rel.endsWith('/')) rel += 'index.html';
+      return serveFile(req, res, PRACTICE, rel);
+    }
+    if (req.method === 'GET' && /^\/practice$/.test(url.pathname)) {
+      res.writeHead(302, { Location: '/practice/' });
+      return res.end();
+    }
     if (req.method === 'GET') {
-      const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-      const file = path.normalize(path.join(PUBLIC, rel));
-      if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, { error: 'Not found' });
-      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
-      return fs.createReadStream(file).pipe(res);
+      return serveFile(req, res, PUBLIC, url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
     }
     send(res, 404, { error: 'Not found' });
   } catch (e) {
