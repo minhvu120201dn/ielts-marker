@@ -1,15 +1,28 @@
-// All calls to OpenAI live here. The API key never leaves the server.
+// All model calls live here. API keys never leave the server.
+//
+// Two providers:
+//   * "chat"   - any OpenAI-compatible chat endpoint, e.g. a Bifrost gateway serving Qwen
+//                (set LLM_BASE_URL + LLM_API_KEY). Decisions are emulated per question
+//                with one-token answers and logprobs, see src/chat-decide.js.
+//   * "openai" - OpenAI's Decisions API (set OPENAI_API_KEY).
+// With neither, the app runs in demo mode with placeholder scores.
+const chatDecide = require('./chat-decide');
+
 const BASE = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
-const DECISION_MODEL = process.env.DECISION_MODEL || 'gpt-6-luna';
+const PROVIDER = process.env.LLM_BASE_URL ? 'chat' : process.env.OPENAI_API_KEY ? 'openai' : 'mock';
+const DECISION_MODEL = PROVIDER === 'chat' ? chatDecide.MODEL() : process.env.DECISION_MODEL || 'gpt-6-luna';
+const FEEDBACK_MODEL = PROVIDER === 'chat' ? chatDecide.MODEL() : process.env.FEEDBACK_MODEL || 'gpt-6.2-sol';
+// Transcription: a local Whisper server (TRANSCRIBE_BASE_URL) or OpenAI.
+const TRANSCRIBE_BASE = (process.env.TRANSCRIBE_BASE_URL || '').replace(/\/+$/, '');
 const TRANSCRIBE_MODEL = process.env.TRANSCRIBE_MODEL || 'whisper-1';
-const FEEDBACK_MODEL = process.env.FEEDBACK_MODEL || 'gpt-6.2-sol';
 
-const isMock = () => process.env.MOCK === '1' || !process.env.OPENAI_API_KEY;
+const isMock = () => process.env.MOCK === '1' || PROVIDER === 'mock';
+const transcribeMock = () => process.env.MOCK === '1' || (!TRANSCRIBE_BASE && !process.env.OPENAI_API_KEY);
 
-async function call(path, init) {
-  const res = await fetch(`${BASE}${path}`, {
+async function call(path, init, base = BASE, key = process.env.OPENAI_API_KEY) {
+  const res = await fetch(`${base}${path}`, {
     ...init,
-    headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, ...(init.headers || {}) },
+    headers: { ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(init.headers || {}) },
   });
   const text = await res.text();
   if (!res.ok) {
@@ -21,8 +34,9 @@ async function call(path, init) {
 }
 
 // --- Decisions API: one request carries every criterion as its own question ---
-async function decide({ input, image, questions }) {
+async function decide({ input, image, questions, rules }) {
   if (isMock()) return mockDecision(input, questions);
+  if (PROVIDER === 'chat') return chatDecide.decide({ input, questions, rules });
   let body = { model: DECISION_MODEL, input, questions, prompt_cache_key: 'ielts-marker' };
   if (image) {
     body.input = [
@@ -46,17 +60,20 @@ async function decide({ input, image, questions }) {
 const FILLER_PROMPT = 'Umm, let me think like, hmm... Okay, uh, here is what I am, er, like, thinking.';
 
 async function transcribe({ buffer, filename, mime }) {
-  if (isMock()) return mockTranscript();
+  if (transcribeMock()) return mockTranscript();
   const form = new FormData();
   form.append('file', new Blob([buffer], { type: mime || 'audio/webm' }), filename || 'answer.webm');
   form.append('model', TRANSCRIBE_MODEL);
   form.append('language', 'en');
   form.append('prompt', FILLER_PROMPT); // nudges the model to keep fillers like "um"
-  if (TRANSCRIBE_MODEL === 'whisper-1') {
+  if (!TRANSCRIBE_MODEL.startsWith('gpt-')) {
+    // whisper-1 and local Whisper servers return word timings this way
     form.append('response_format', 'verbose_json');
     form.append('timestamp_granularities[]', 'word');
   }
-  const data = await call('/audio/transcriptions', { method: 'POST', body: form });
+  const data = TRANSCRIBE_BASE
+    ? await call('/audio/transcriptions', { method: 'POST', body: form }, TRANSCRIBE_BASE, process.env.TRANSCRIBE_API_KEY)
+    : await call('/audio/transcriptions', { method: 'POST', body: form });
   return { text: data.text, metrics: speechMetrics(data) };
 }
 
@@ -95,7 +112,7 @@ function speechMetrics(data) {
 // --- Optional written feedback. The bands are already decided and passed in as fixed facts. ---
 async function explain({ module, input, result }) {
   if (process.env.FEEDBACK === '0') return null;
-  if (isMock()) return 'Mock mode: written feedback appears here when an OpenAI API key is set.';
+  if (isMock()) return 'Demo mode: written feedback appears here once a model is configured.';
   const bands = result.criteria.map((c) => `${c.name}: Band ${c.band}`).join('; ');
   const failed = result.checks.filter((c) => c.probability != null).map((c) => `- ${c.text} -> ${Math.round(c.probability * 100)}% likely`).join('\n');
   const instructions = [
@@ -105,6 +122,7 @@ async function explain({ module, input, result }) {
     'Be concise and concrete. Use Markdown headings per criterion.',
     `Decision-model checks:\n${failed}`,
   ].join('\n');
+  if (PROVIDER === 'chat') return chatDecide.generate({ instructions, input });
   const data = await call('/responses', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -142,4 +160,4 @@ function mockTranscript() {
   };
 }
 
-module.exports = { decide, transcribe, explain, speechMetrics, isMock, DECISION_MODEL, TRANSCRIBE_MODEL, FEEDBACK_MODEL };
+module.exports = { decide, transcribe, explain, speechMetrics, isMock, PROVIDER, DECISION_MODEL, TRANSCRIBE_MODEL, FEEDBACK_MODEL, TRANSCRIBE_BASE };

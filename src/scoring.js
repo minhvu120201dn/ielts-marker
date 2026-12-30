@@ -128,6 +128,7 @@ function combineWriting(task1Overall, task2Overall) {
 }
 
 module.exports = {
+  EXAMINER_RULES,
   buildQuestions,
   buildWritingInput,
   buildSpeakingInput,

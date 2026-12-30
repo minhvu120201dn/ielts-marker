@@ -13,7 +13,7 @@ document.querySelectorAll('.tab').forEach((t) =>
 fetch('/api/status').then((r) => r.json()).then((s) => {
   const el = $('status');
   el.textContent = s.mock
-    ? 'Demo mode: no OpenAI API key set on the server, so scores are random placeholders.'
+    ? 'Demo mode: no model configured on the server, so scores are random placeholders.'
     : `Decision model: ${s.decisionModel} · Transcription: ${s.transcribeModel}${s.feedbackModel ? ' · Feedback: ' + s.feedbackModel : ''}`;
   if (s.mock) el.classList.add('mock');
 });

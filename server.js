@@ -17,6 +17,7 @@ const ai = require('./src/openai');
 const S = require('./src/scoring');
 
 const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '127.0.0.1'; // Docker sets 0.0.0.0
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_JSON = 2 * 1024 * 1024; // essays + optional chart image
 const MAX_AUDIO = 25 * 1024 * 1024; // OpenAI transcription upload limit
@@ -49,7 +50,7 @@ async function markWriting(body) {
   if (!response) throw Object.assign(new Error('Paste your answer first.'), { status: 400 });
   const input = S.buildWritingInput({ task, prompt: String(body.prompt || ''), response });
   const image = typeof body.image === 'string' && body.image.startsWith('data:image/') ? body.image : null;
-  const decision = await ai.decide({ input, image, questions: S.buildQuestions(task) });
+  const decision = await ai.decide({ input, image, questions: S.buildQuestions(task), rules: S.EXAMINER_RULES });
   const result = S.parseAnswers(task, decision);
   result.wordCount = S.countWords(response);
   if (body.feedback !== false) result.feedback = await ai.explain({ module: task, input, result }).catch((e) => `Feedback unavailable: ${e.message}`);
@@ -60,7 +61,7 @@ async function markSpeaking(body) {
   const transcript = String(body.transcript || '').trim();
   if (!transcript) throw Object.assign(new Error('No transcript to mark.'), { status: 400 });
   const input = S.buildSpeakingInput({ part: body.part, questions: String(body.questions || ''), transcript, metrics: body.metrics || null });
-  const decision = await ai.decide({ input, questions: S.buildQuestions('speaking') });
+  const decision = await ai.decide({ input, questions: S.buildQuestions('speaking'), rules: S.EXAMINER_RULES });
   const result = S.parseAnswers('speaking', decision);
   // Optional human pronunciation band (e.g. from a teacher) replaces the text-based estimate.
   const hasOverride = body.pronunciationOverride != null && body.pronunciationOverride !== '';
@@ -79,7 +80,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (req.method === 'GET' && url.pathname === '/api/status') {
-      return send(res, 200, { mock: ai.isMock(), decisionModel: ai.DECISION_MODEL, transcribeModel: ai.TRANSCRIBE_MODEL, feedbackModel: process.env.FEEDBACK === '0' ? null : ai.FEEDBACK_MODEL });
+      return send(res, 200, { mock: ai.isMock(), provider: ai.PROVIDER, decisionModel: ai.DECISION_MODEL, transcribeModel: ai.TRANSCRIBE_MODEL, feedbackModel: process.env.FEEDBACK === '0' ? null : ai.FEEDBACK_MODEL });
     }
     if (req.method === 'POST' && url.pathname === '/api/mark/writing') {
       const body = JSON.parse((await readBody(req, MAX_JSON)).toString('utf8') || '{}');
@@ -110,8 +111,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, '127.0.0.1', () => {
-    console.log(`IELTS marker on http://localhost:${PORT}${ai.isMock() ? '  (MOCK mode: no OPENAI_API_KEY set)' : ''}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`IELTS marker on http://localhost:${PORT}  provider=${ai.PROVIDER} model=${ai.DECISION_MODEL}${ai.isMock() ? '  (demo mode: no model configured)' : ''}`);
   });
 }
 
