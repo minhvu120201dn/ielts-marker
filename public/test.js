@@ -8,19 +8,21 @@ const app = make('div', { id: 'app' }), pad = make('aside', { id: 'pad', hidden:
 const [BOOK, LABEL] = [T.name.replace(/, [^,]*$/, ''), T.name.split(', ').pop()];
 
 /* ---------- state ---------- */
-// L, R and W are the three papers. `a` answers, `hl` highlights, `pad` free notes, `part` the part on screen.
+// L, R, W and S are the four papers. `a` answers, `hl` highlights, `pad` free notes, `part` the part on screen.
 const fresh = {
   L: () => ({ a: {}, flag: {}, hl: {}, pad: '', part: 0, ap: 0, at: 0, phase: 'play', wait: 0, used: 0, started: false, done: false }),
   R: () => ({ a: {}, flag: {}, hl: {}, pad: '', part: 0, left: 3600, used: 0, started: false, done: false }),
   W: () => ({ t: ['', ''], hl: {}, pad: '', marks: [], task: 0, left: 3600, used: 0, started: false, done: false }),
+  S: () => ({ a: {}, flag: {}, hl: {}, pad: '', notes: '', part: 0, n: 1, mark: null, used: 0, started: false, done: false }),
 };
-const VIEW = { listening: 'L', reading: 'R', writing: 'W' }, RESULT = { L: 'lresult', R: 'rresult', W: 'wresult' };
-let S = { view: 'home', timed: true, size: 1, colour: 'std', split: 50, vol: 0.8, marker: false, padOpen: false, full: null, L: fresh.L(), R: fresh.R(), W: fresh.W(), hist: [] };
+const VIEW = { listening: 'L', reading: 'R', writing: 'W', speaking: 'S' }, RESULT = { L: 'lresult', R: 'rresult', W: 'wresult', S: 'sresult' };
+const SP = T.speaking, Q = SP ? interview(SP) : []; // the interview, one step per question
+let S = { view: 'home', timed: true, size: 1, colour: 'std', split: 50, vol: 0.8, marker: false, padOpen: false, full: null, L: fresh.L(), R: fresh.R(), W: fresh.W(), S: fresh.S(), hist: [] };
 let K = 'R', tab = 0, last = Date.now(), at = null; // paper on screen, phone tab, clock tick, question in focus
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private window */ } };
 
 /* ---------- scoring ---------- */
-const PAPER = { R: { parts: T.passages, key: T.key, either: T.either || [], show: T.show }, L: T.listening }, now = () => PAPER[K];
+const PAPER = { R: { parts: T.passages, key: T.key, either: T.either || [], show: T.show }, L: { either: [], ...T.listening }, S: { parts: SP && [0, 1, 2].map((p) => { const l = Q.flatMap((x, i) => (x.part === p ? i + 1 : [])); return { groups: [{ q: [l[0], l.at(-1)] }] }; }) } }, now = () => PAPER[K];
 const LETTERS = 'ABCDEFGHIJKLMNOP', words = (t) => (t.match(/\S*[\p{L}\p{N}]\S*/gu) || []).length;
 const range = (g) => Array.from({ length: g.q[1] - g.q[0] + 1 }, (_, i) => g.q[0] + i);
 const qs = (p) => p.groups.flatMap(range), all = () => now().parts.flatMap(qs);
@@ -70,18 +72,20 @@ function home() {
       st = 'In progress';
       acts = [['go', 'Continue', 1], ['new', 'Start again']];
     } else if (o.done) {
-      if (S.full != null) st = 'Finished'; // scores stay hidden until the full test ends
-      else if (k === 'W') st = h?.b != null ? `<div><b>Band ${bandText(h.b)}</b></div>` : `<div>${o.t.map((t, i) => `Task ${i + 1}: ${words(t)} words`).join('<br>')}</div>`;
+      if (S.full != null && k !== 'S') st = 'Finished'; // scores stay hidden until the full test ends
+      else if ('WS'.includes(k) && h?.b != null) st = `<div><b>Band ${bandText(h.b)}</b></div>`;
+      else if (k === 'S') st = `<div>${Object.keys(o.a).length} of ${Q.length} questions answered</div>`;
+      else if (k === 'W') st = `<div>${o.t.map((t, i) => `Task ${i + 1}: ${words(t)} words`).join('<br>')}</div>`;
       else st = `<div><b>Band ${bandText(h?.b)}</b>${h?.s ?? '–'} of 40 correct</div>`;
       acts = [['res', 'See result', 1], ['new', 'Take it again']];
     }
-    if (S.full != null) acts = []; // the Full test bar leads the way
+    if (S.full != null && k !== 'S') acts = []; // the Full test bar leads the way
     return `<div class="skill sk-${k}"><span class="disc">${icon(p.icon, 26)}</span><h3>${p.name}</h3><p>${p.about}</p><div class="st">${st}</div>${acts.map(([d, t, main]) => `<button class="${main ? 'btn main' : 'link'}" data-${d}="${k}">${t}</button>`).join('')}</div>`;
   };
   const f = S.full, live = f != null;
   page('', '', `<div class="thead"><div class="cover">${esc(BOOK)}<img src="cover.jpg" alt=""></div><div><h1>${esc(LABEL)}</h1><p>${esc(BOOK)}</p><div class="sibs"></div></div></div>
-    <section class="sheet"><h2>Choose a paper</h2><div class="skills">${['L', 'R', 'W'].map(tile).join('')}</div>
-      <div class="full"><h3>${icon('layers', 24)}Full test</h3><div>${live ? `${f} of 3 papers finished<div class="bar"><i style="width:${f / 3 * 100}%"></i></div>` : 'Listening, Reading and Writing back to back under exam conditions, about 2 hours 30 minutes. Scores appear at the end.'}</div>
+    <section class="sheet"><h2>Choose a paper</h2><div class="skills">${['L', 'R', 'W', ...(SP ? ['S'] : [])].map(tile).join('')}</div>
+      <div class="full"><h3>${icon('layers', 24)}Full test</h3><div>${live ? `${f} of 3 papers finished<div class="bar"><i style="width:${f / 3 * 100}%"></i></div>` : 'Listening, Reading and Writing back to back under exam conditions, about 2 hours 30 minutes. Scores appear at the end.' + (SP ? ' Speaking is a separate interview, as in the real exam.' : '')}</div>
         <div><button class="btn main" id="ft">${live ? 'Continue' : 'Start'}</button>${live ? '<button class="link" id="fx" style="margin-left:14px">Stop</button>' : ''}</div></div></section>
     ${S.hist.length ? `<section class="sheet"><h2>Your attempts</h2><div class="scroll"><table class="log"><tr><th>Date</th><th>Paper</th><th>Result</th><th>Time</th></tr>${S.hist.map((h) => `<tr><td>${esc(new Date(h.d).toLocaleDateString())}</td><td>${esc(h.k)}</td><td>${esc(h.r)}</td><td>${esc(h.m)} min</td></tr>`).reverse().join('')}</table></div></section>` : ''}`);
   $$('[data-go]').forEach((b) => b.onclick = () => resume(b.dataset.go));
@@ -100,27 +104,50 @@ function home() {
 }
 
 /* ---------- starting a paper ---------- */
-const dirty = (k) => { const o = S[k]; return o.pad || Object.values(o.hl).some((h) => h.length) || (k === 'W' ? o.t.some((x) => x.trim()) : Object.values(o.a).some(Boolean)); };
+const dirty = (k) => { const o = S[k]; return o.pad || o.notes || Object.values(o.hl).some((h) => h.length) || (k === 'W' ? o.t.some((x) => x.trim()) : Object.values(o.a).some(Boolean)); };
 const volume = () => `<label class="vol">${icon('volume-2')}<input type="range" id="vo" min="0" max="1" step=".05" value="${S.vol}" aria-label="Volume"></label>`;
 const wireVolume = () => { $('#vo').oninput = (e) => { S.vol = +e.target.value; au.volume = S.vol; save(); }; };
 const RULES = {
   L: ['The recording plays once and moves through all four parts by itself, with two minutes to check at the end.', 'Pause, go back and change the speed. No time limit.'],
   R: ['60 minutes for all three passages. It is marked when you submit or when time runs out.', 'No time limit. The clock only counts how long you take.'],
   W: ['60 minutes for both tasks, with a live word count and no spell check, as in the exam.', 'No time limit. The clock only counts how long you take.'],
+  S: ['The examiner asks every question aloud and your answers are recorded by themselves, with the exam’s time limits.', 'See each question, record it as often as you like and listen back. No time limits.'],
 };
+const micBox = '<div class="micbox" id="mc"></div>';
+async function micTest(yes) { // inside a dialog: asks for the microphone and shows that it hears you
+  const box = $('#mc'), y = $('#dy'), put = (ic, t) => { box.innerHTML = `${icon(ic, 24)}<div>${t}</div>`; };
+  y.disabled = true; y.textContent = yes;
+  put('mic', '<p>Choose <b>Allow</b> when your browser asks to use the microphone.</p>');
+  try {
+    await openMic();
+    if (!box.isConnected || !dlg.open) { closeMic(); return; }
+    put('mic', `<p>Say a few words. The bars move when your microphone hears you.</p>${meter}`);
+  } catch (e) {
+    if (!box.isConnected) return;
+    const why = { NotAllowedError: 'The microphone is blocked. Allow it with the icon next to the web address, then try again.', NotFoundError: 'No microphone was found. Connect one, then try again.', Unsupported: 'This browser only records on a secure page. Open the site at http://localhost or through https.' }[e.name];
+    put('mic-off', `<p class="bad">${why || `The microphone could not start: ${esc(e.message)}`}</p><button class="link" id="mt">Try again</button>`);
+    $('#mt').onclick = () => micTest(yes);
+    y.textContent = 'Start without recording';
+  }
+  y.disabled = false;
+}
+dlg.addEventListener('close', () => { if (S.view !== 'speaking') closeMic(); });
 function launch(k, title, full) {
-  const exam = full || S.full != null, p = PAPERS[k];
+  const exam = full || (S.full != null && k !== 'S'), p = PAPERS[k];
   dlg.className = 'sk-' + k;
   dlg.innerHTML = `<h2><span class="disc">${icon(p.icon, 26)}</span>${title || p.name}</h2><p>${esc(T.name)}. ${p.about}.</p>
     ${exam ? `<p style="margin-top:10px">${RULES[k][0]}</p>` : `<div class="modes">${['Exam mode', 'Practice mode'].map((t, i) => `<label><b><input type="radio" name="mode" value="${i ? '' : 1}" ${S.timed === !i ? 'checked' : ''}>${t}</b>${RULES[k][i]}</label>`).join('')}</div>`}
-    ${k === 'L' ? volume() : ''}${dirty(k) ? '<p style="margin-top:14px" class="bad">Starting clears the answers, highlights and notes from your last attempt at this paper.</p>' : ''}
+    ${'LS'.includes(k) ? volume() : ''}${k === 'S' ? micBox : ''}${dirty(k) ? `<p style="margin-top:14px" class="bad">Starting clears the ${k === 'S' ? 'recordings' : 'answers, highlights'} and notes from your last attempt at this paper.</p>` : ''}
     <div class="acts"><button class="btn main" id="dy">Start ${p.name}</button><button class="btn" id="dn">Cancel</button></div>`;
-  if (k === 'L') wireVolume();
+  if ('LS'.includes(k)) wireVolume();
+  if (k === 'S') micTest(`Start ${p.name}`);
   $('#dn').onclick = () => dlg.close();
   const y = $('#dy');
   y.onclick = async () => {
     if (!exam) S.timed = !!$('[name=mode]:checked').value;
     if (k === 'L' && (exam || S.timed)) { y.disabled = true; await fetchPart(0, (n) => { y.textContent = `Loading audio, ${(n / 1e6).toFixed(1)} MB`; }); }
+    if (k === 'S') { y.disabled = true; await Promise.all([loadVoice(), forget()]); }
+    if (!dlg.open) return; // cancelled while loading
     if (full) { S.full = 0; for (const x of 'LRW') S[x] = fresh[x](); }
     S[k] = { ...fresh[k](), started: true, timed: exam || S.timed };
     dlg.close();
@@ -134,8 +161,18 @@ function enter(k) {
   if (k === 'L' && L.timed) L.part = L.ap;
   go(Object.keys(VIEW).find((v) => VIEW[v] === k));
   if (k === 'L' && L.timed && L.phase === 'play') cue(L.ap, L.at, true);
+  if (k === 'S' && S.S.timed) askS();
 }
 function resume(k) {
+  if (k === 'S') {
+    dlg.className = 'sk-S'; // the microphone has to be opened again
+    dlg.innerHTML = `<h2>Carry on with your Speaking test?</h2><p>You were on question ${S.S.n} of ${Q.length}.${S.S.timed ? ' The examiner asks it again.' : ''}</p>${volume()}${micBox}<div class="acts"><button class="btn main" id="dy">Continue</button><button class="btn" id="dn">Cancel</button></div>`;
+    wireVolume(); micTest('Continue');
+    $('#dn').onclick = () => dlg.close();
+    $('#dy').onclick = async () => { $('#dy').disabled = true; await loadVoice(); if (dlg.open) { dlg.close(); enter('S'); } };
+    dlg.showModal();
+    return;
+  }
   if (k !== 'L' || !S.L.timed) return enter(k);
   dlg.className = 'sk-L'; // the browser only plays sound after a click
   dlg.innerHTML = `<h2>Carry on listening?</h2><p>The recording continues from Part ${S.L.ap + 1}, where you left it.</p>${volume()}<div class="acts"><button class="btn main" id="dy">Continue</button><button class="btn" id="dn">Cancel</button></div>`;
@@ -160,18 +197,17 @@ function shell(k, o) {
       <div class="lhs">${toolButton('exit', 'arrow-left', done ? 'Back to the result' : 'Save and exit')}<div class="ttl"><b>${PAPERS[k].name}</b><span>${esc(T.name)}</span></div></div>
       <div id="clock" role="timer">${icon('clock', 22)}<span></span></div>
       <div class="tools">${toolButton('hlb', 'highlighter', 'Highlighter: every selection is marked at once', S.marker)}${toolButton('ntb', 'notebook-pen', 'Notepad', S.padOpen)}${toolButton('fs', 'maximize', 'Full screen')}${toolButton('set', 'a-large-small', 'Text size and colours')}
-        ${done ? '' : `${k === 'W' ? '' : `<button class="btn" id="rv">${icon('list-checks', 18)}<span>Review</span></button>`}<button class="btn main" id="end" aria-label="Submit">${icon('send', 18)}<span>Submit</span></button>`}</div></header>
+        ${done ? '' : `${'WS'.includes(k) ? '' : `<button class="btn" id="rv">${icon('list-checks', 18)}<span>Review</span></button>`}<button class="btn main" id="end" aria-label="${k === 'S' ? 'Finish' : 'Submit'}">${icon('send', 18)}<span>${k === 'S' ? 'Finish' : 'Submit'}</span></button>`}</div></header>
     ${o.bar || ''}${o.left ? `<div id="tabs"><button>${o.tabs[0]}</button><button>${o.tabs[1]}</button></div>` : ''}
     <div class="panes">${o.left ? `<article class="pane" id="L" tabindex="0">${o.left}</article><div id="bar" role="separator" aria-label="Resize the two sides" aria-orientation="vertical" tabindex="0">⋮</div>` : ''}${o.right}</div>
-    <div class="foot"><nav class="nav" aria-label="Questions"></nav><div class="steps">${toolButton('prev', 'chevron-left', k === 'W' ? 'Previous task' : 'Previous question')}${toolButton('next', 'chevron-right', k === 'W' ? 'Next task' : 'Next question')}</div></div></div>`;
+    <div class="foot"><nav class="nav" aria-label="Questions"></nav>${k === 'S' && S.S.timed ? '' : `<div class="steps">${toolButton('prev', 'chevron-left', k === 'W' ? 'Previous task' : 'Previous question')}${toolButton('next', 'chevron-right', k === 'W' ? 'Next task' : 'Next question')}</div>`}</div></div>`;
   $('#exit').onclick = () => { au.pause(); go(done ? RESULT[k] : 'home'); };
-  if (!done) { $('#end').onclick = o.end; if (k !== 'W') $('#rv').onclick = review; }
+  if (!done) { $('#end').onclick = o.end; if ($('#rv')) $('#rv').onclick = review; }
   $('#fs').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); };
   $('#set').onclick = display;
   $('#ntb').onclick = () => { S.padOpen = !S.padOpen; save(); drawPad(); if (S.padOpen) $('#padt').focus(); };
   $('#hlb').onclick = () => { S.marker = !S.marker; $('#hlb').setAttribute('aria-pressed', S.marker); $('.exam').classList.toggle('marking', S.marker); save(); };
-  $('#prev').onclick = () => step(-1);
-  $('#next').onclick = () => step(1);
+  if ($('#prev')) { $('#prev').onclick = () => step(-1); $('#next').onclick = () => step(1); }
   $$('.map, .shot').forEach((im) => im.onclick = () => { dlg.className = 'big'; dlg.innerHTML = `<img src="${im.src}" alt="${esc(im.alt)}"><div class="acts"><button class="btn" id="dn">Close</button></div>`; $('#dn').onclick = () => dlg.close(); dlg.showModal(); });
   const bar = $('#bar');
   if (bar) {
@@ -185,7 +221,7 @@ function shell(k, o) {
   $$('.zone').forEach(paint);
   drawPad(); nav(); clock();
 }
-const draw = () => ({ reading, listening, writing })[S.view]();
+const draw = () => ({ reading, listening, writing, speaking })[S.view]();
 function showTab() { $('.panes').dataset.t = tab; $$('#tabs button').forEach((b, i) => b.setAttribute('aria-pressed', i === tab)); }
 function look() {
   const exam = VIEW[S.view];
@@ -262,6 +298,7 @@ function wireQ() {
 }
 const spot = (n) => { for (let m = n; m > n - 4; m--) { const q = $('#q' + m); if (q) return q; } return null; };
 function focusQ(n) {
+  if (K === 'S') { goS(n); return; }
   tab = 1; if ($('#tabs')) showTab();
   at = n; nav();
   const q = spot(n);
@@ -276,6 +313,7 @@ function jump(n) {
 }
 function step(d) {
   if (K === 'W') { S.W.task = Math.min(1, Math.max(0, S.W.task + d)); save(); return writing(); }
+  if (K === 'S') return goS(S.S.n + d);
   const l = all(), here = qs(now().parts[S[K].part]), i = at == null ? l.indexOf(here[0]) + (d > 0 ? 0 : -1) : l.indexOf(at) + d;
   return l[i] && jump(l[i]);
 }
@@ -288,14 +326,16 @@ function nav() {
   }
   el.innerHTML = now().parts.map((p, i) => {
     const l = qs(p), cur = i === o.part;
-    return `<div class="pt ${cur ? 'cur' : ''}"><button data-p="${i}"><b>Part ${i + 1}</b>${cur ? '' : `<span>${o.done ? `${score(l)} of ${l.length}<em> correct</em>` : `${l.filter((n) => o.a[n]).length} of ${l.length}<em> questions</em>`}</span>`}</button>${cur ? `<div class="qns">${l.map((n) =>
-      `<button class="qn ${o.done ? mark(n) : o.a[n] ? 'done' : ''} ${o.flag[n] && !o.done ? 'flag' : ''} ${n === at ? 'at' : ''}" data-n="${n}" aria-label="Question ${n}${o.a[n] ? ', answered' : ''}${o.flag[n] ? ', flagged' : ''}">${n}</button>`).join('')}</div>` : ''}</div>`;
+    return `<div class="pt ${cur ? 'cur' : ''}"><button data-p="${i}"><b>Part ${i + 1}</b>${cur ? '' : `<span>${o.done ? `${score(l)} of ${l.length}<em> correct</em>` : l.length === 1 ? (o.a[l[0]] ? 'done' : 'your talk') : `${l.filter((n) => o.a[n]).length} of ${l.length}<em> questions</em>`}</span>`}</button>${cur ? `<div class="qns">${l.map((n) =>
+      `<button class="qn ${o.done ? mark(n) : o.a[n] ? 'done' : ''} ${o.flag[n] && !o.done ? 'flag' : ''} ${n === at ? 'at' : ''}" data-n="${n}" aria-label="Question ${n}${o.a[n] ? ', answered' : ''}${o.flag[n] ? ', flagged' : ''}">${K === 'S' ? n - l[0] + 1 : n}</button>`).join('')}</div>` : ''}</div>`;
   }).join('');
+  el.inert = K === 'S' && o.timed; // the examiner decides what comes next
   el.scrollLeft = x;
   el.onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.n) focusQ(+b.dataset.n);
+    else if (K === 'S') goS(qs(now().parts[+b.dataset.p])[0]);
     else if (+b.dataset.p !== o.part) { o.part = +b.dataset.p; tab = 0; at = null; save(); draw(); }
   };
 }
@@ -432,7 +472,7 @@ app.addEventListener('dblclick', (e) => {
 });
 
 /* ---------- notepad ---------- */
-const partOf = (z) => +z.replace(/\D/g, ''), partName = (z) => `${K === 'W' ? 'Task' : 'Part'} ${partOf(z) + 1}${z[0] === 'q' && K === 'R' ? ' questions' : ''}`;
+const partOf = (z) => +z.replace(/\D/g, ''), partName = (z) => (K === 'S' ? `Part ${Q[partOf(z) - 1].part + 1}` : `${K === 'W' ? 'Task' : 'Part'} ${partOf(z) + 1}${z[0] === 'q' && K === 'R' ? ' questions' : ''}`);
 const noteList = () => Object.entries(S[K].hl).flatMap(([z, hs]) => hs.filter((h) => h[2]).map((h) => ({ z, h }))).sort((x, y) => partOf(x.z) - partOf(y.z) || x.z.localeCompare(y.z) || x.h[0] - y.h[0]);
 pad.innerHTML = `<header><h2>Notepad</h2><button class="ib" id="padq" aria-label="Close the notepad">${icon('x')}</button></header><textarea id="padt" aria-label="Notepad" placeholder="Write anything you want to remember."></textarea><h3>Notes on the text</h3><ul id="padl"></ul><footer><button class="btn" id="padc">${icon('copy', 17)}<span>Copy notes</span></button><button class="btn" id="padx">${icon('trash-2', 17)}<span>Clear highlights</span></button></footer>`;
 function drawPad() {
@@ -451,6 +491,7 @@ $('#padl').onclick = (e) => {
   const b = e.target.closest('[data-i]');
   if (!b) return;
   const { z, h } = noteList()[+b.dataset.i], p = partOf(z), f = K === 'W' ? 'task' : 'part';
+  if (K === 'S') { goS(p); return; }
   if (S[K][f] !== p) { S[K][f] = p; at = null; save(); draw(); }
   tab = z[0] === 'q' ? 1 : 0;
   if ($('#tabs')) showTab();
@@ -578,6 +619,373 @@ async function markWriting() {
   }
 }
 
+/* ---------- speaking ---------- */
+// The interview, one recording per question. Exam mode: the examiner asks, recording starts and stops by itself. Practice
+// mode: every question can be seen and recorded again. Recordings stay in this browser; the site's marker turns them into
+// text and marks the whole interview. S.S.a[n] is the answer to question n: { sec, rec, quiet, text, m (delivery), err }.
+const PARTS = [
+  ['Introduction and interview', 'Questions about you and everyday topics. Two or three sentences are enough for each.'],
+  ['Long turn', 'Talk about the topic on the card for one to two minutes.'],
+  ['Discussion', 'More general questions linked to your Part 2 topic. Give reasons and examples.'],
+];
+const LIMIT = [45, 120, 60], PREP = 60, asked = () => Q[S.S.n - 1];
+let ph = 'idle', turn = 0, since = 0, held = 0, lim = 0, shown = false; // phase, cancels old steps, stopwatch, time limit, question text on screen
+const secs = () => held + (since ? (performance.now() - since) / 1000 : 0);
+function phase(p, limit = 0) { ph = p; lim = limit; held = 0; since = performance.now(); drawS(); }
+
+// Recordings are too big for localStorage, so they are kept in IndexedDB (and in memory, for private windows).
+const tapes = new Map();
+const store = (mode, fn) => new Promise((res) => {
+  const q = indexedDB.open('ielts-recordings', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('a');
+  q.onerror = () => res();
+  q.onsuccess = () => {
+    const t = q.result.transaction('a', mode), r = fn(t.objectStore('a')), end = () => { q.result.close(); res(r.result); };
+    t.oncomplete = end; t.onabort = end;
+  };
+}).catch(() => {});
+const recall = async (n) => tapes.get(n) || store('readonly', (s) => s.get([T.id, n]));
+const forget = () => { tapes.clear(); return store('readwrite', (s) => s.delete(IDBKeyRange.bound([T.id], [T.id, []]))); };
+
+let ctx = null, mic = null, ear = null, rec = null, tape = null, loud = 0, hush = () => {}; // sound output, microphone, its level, recorder, examiner's voice
+async function openMic() {
+  if (mic?.active) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Object.assign(new Error('unsupported'), { name: 'Unsupported' });
+  mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  ctx ||= new AudioContext();
+  ctx.resume();
+  ear = ctx.createAnalyser(); ear.fftSize = 1024;
+  ctx.createMediaStreamSource(mic).connect(ear);
+  mic.getAudioTracks()[0].onended = () => {
+    closeMic(); rec = null;
+    if (S.view !== 'speaking') return;
+    turn++; hush(); phase('idle');
+    ask('The microphone stopped working', 'Connect it again, then continue. The question you were on is repeated.', 'Continue', () => resume('S'), 'Close');
+  };
+}
+function closeMic() { mic?.getTracks().forEach((t) => t.stop()); mic = ear = null; }
+const meter = `<span class="lvl" aria-hidden="true">${'<i></i>'.repeat(26)}</span>`;
+let levels = Array(26).fill(0);
+setInterval(() => {
+  if (ear) {
+    const d = new Float32Array(ear.fftSize);
+    ear.getFloatTimeDomainData(d);
+    const v = Math.sqrt(d.reduce((a, x) => a + x * x, 0) / d.length);
+    if (rec?.state === 'recording' && v > 0.01) loud++;
+    levels = [...levels.slice(1), v];
+    $$('.lvl').forEach((b) => [...b.children].forEach((i, j) => { i.style.height = Math.min(100, 10 + 220 * Math.sqrt(levels[j]) * 0.9) + '%'; }));
+  }
+  if (S.view !== 'speaking' || (ph !== 'talk' && ph !== 'prep')) return;
+  const s = secs();
+  $('#stm').textContent = mmss(lim ? Math.max(0, Math.ceil(lim - s)) : s);
+  if (lim && s >= lim) next();
+}, 100);
+
+// The examiner's voice: the test's own recording, else the browser's English voice (then the question is also shown).
+async function loadVoice() {
+  ctx ||= new AudioContext();
+  ctx.resume();
+  if (SP.voice && !tape) tape = await fetch(SP.voice.src).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).catch(() => null);
+}
+function say(text) {
+  hush();
+  $('.stage')?.classList.add('saying');
+  return new Promise((done) => {
+    const cut = tape && SP.voice.at[text];
+    let stop = () => {};
+    const end = () => { hush = () => {}; stop(); $('.stage')?.classList.remove('saying'); done(); };
+    hush = end;
+    if (cut) {
+      const n = ctx.createBufferSource(), g = ctx.createGain();
+      n.buffer = tape; g.gain.value = S.vol;
+      n.connect(g).connect(ctx.destination);
+      n.onended = end;
+      n.start(0, cut[0], cut[1] - cut[0]);
+      stop = () => { n.onended = null; n.stop(); };
+    } else if (window.speechSynthesis) {
+      const u = new SpeechSynthesisUtterance(text), t = setTimeout(end, 2500 + text.length * 80);
+      u.lang = 'en-GB'; u.rate = 0.95; u.volume = S.vol;
+      u.onend = u.onerror = end;
+      stop = () => { clearTimeout(t); u.onend = u.onerror = null; speechSynthesis.cancel(); };
+      speechSynthesis.speak(u);
+    } else end();
+  });
+}
+
+function record() {
+  const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t)), c = [];
+  rec = new MediaRecorder(mic, { mimeType, audioBitsPerSecond: 48000 });
+  const r = rec;
+  r.ondataavailable = (e) => { if (e.data.size) c.push(e.data); };
+  r.full = new Promise((res) => { r.onstop = () => res(new Blob(c, { type: r.mimeType })); });
+  loud = 0;
+  r.start();
+}
+async function keep() { // ends the answer on screen and saves it. The time is read at once, so the phase may change right after
+  const o = S.S, n = o.n, r = rec, sec = Math.round(secs()), heard = loud > 1;
+  rec = null;
+  let blob = null;
+  if (r) { r.stop(); blob = await r.full; }
+  if (sec < 1) return;
+  o.a[n] = blob ? { sec, rec: true, quiet: !heard } : { sec };
+  save();
+  if (!blob) return;
+  tapes.set(n, blob);
+  if (cur === n) { mine.pause(); cur = 0; }
+  await store('readwrite', (s) => s.put(blob, [T.id, n]));
+  transcribe();
+}
+const stopTalk = () => { const k = keep(); phase('wait'); return k; };
+function answer() { if (mic) record(); phase('talk', S.S.timed ? LIMIT[asked().part] : 0); }
+async function askS() { // exam mode: the examiner asks the question on screen, then it is your turn
+  const me = ++turn, s = asked();
+  shown = !(tape && s.say.every((t) => SP.voice.at[t]));
+  phase('ask');
+  for (const t of s.say) { await say(t); if (me !== turn) return; }
+  if (s.card) phase('prep', PREP); else answer();
+}
+function show(n) { const o = S.S; o.n = n; o.part = Q[n - 1].part; ph = 'idle'; save(); speaking(); }
+async function next() { // the main button, or the time limit
+  const me = ++turn, o = S.S, s = asked(), was = ph, late = lim && secs() >= lim;
+  hush();
+  if (!o.timed) { // practice mode
+    if (was === 'talk') { await stopTalk(); if (me === turn) { ph = 'idle'; speaking(); } return; }
+    if (was === 'prep') { if (late) phase('idle'); else answer(); return; }
+    if (!o.a[o.n]) answer(); else if (o.n < Q.length) show(o.n + 1); else finish();
+    return;
+  }
+  if (was === 'idle') return resume('S');
+  if (was === 'ask') return s.card ? phase('prep', PREP) : answer();
+  if (was === 'go') return answer();
+  if (was === 'prep') { phase('go'); await say(EXAMINER.start); if (me === turn) answer(); return; }
+  if (was !== 'talk') return;
+  await stopTalk();
+  if (me === turn && (late || s.card)) await say(EXAMINER.thanks);
+  if (me !== turn) return;
+  if (o.n < Q.length) { show(o.n + 1); askS(); return; }
+  await say(EXAMINER.end);
+  if (me === turn) endS();
+}
+async function repeat() { // the clock and the recording wait while the examiner speaks
+  const me = turn, was = ph;
+  if (was === 'talk') { held = secs(); since = 0; if (rec?.state === 'recording') rec.pause(); }
+  $('#srp').disabled = true;
+  await say(asked().say.at(-1));
+  if (me !== turn || ph !== was) return;
+  if (was === 'talk') { since = performance.now(); if (rec?.state === 'paused') rec.resume(); }
+  if ($('#srp')) $('#srp').disabled = false;
+}
+async function goS(n) { // practice mode: any question, any time
+  if (S.S.timed || n < 1 || n > Q.length) return;
+  turn++; hush();
+  if (ph === 'talk') await stopTalk();
+  show(n);
+}
+function finish() {
+  const o = S.S, l = Q.length - Object.keys(o.a).length - (ph === 'talk' && !o.a[o.n] ? 1 : 0);
+  ask('Finish your Speaking test?', `${l > 0 ? `${l} of ${Q.length} questions have no answer yet.` : 'All the questions are answered.'} You can listen to your answers and get them marked on the next page.`, 'Finish', async () => {
+    turn++; hush();
+    if (ph === 'talk') await stopTalk();
+    endS();
+  });
+}
+function endS() {
+  const o = S.S;
+  if (o.done) return;
+  dlg.close();
+  o.done = true; K = 'S';
+  log('S', `${Object.keys(o.a).length} of ${Q.length} questions answered`, o.used);
+  go('sresult');
+}
+function leaveS() { // off the Speaking screen: nothing may go on talking or listening
+  turn++; hush();
+  if (rec) { if (S.S.timed) { rec.stop(); rec = null; } else keep(); }
+  ph = 'idle';
+  if (!dlg.open) closeMic();
+}
+
+const card = () => `<p>${esc(SP.card)}</p><p>You should say:</p><ul>${SP.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p>${esc(SP.end)}</p>`;
+function speaking() {
+  K = 'S';
+  const o = S.S, n = o.n, s = asked(), before = o.a[n - 1];
+  at = n;
+  if (!o.timed) shown = true;
+  shell('S', {
+    right: `<div class="pane" id="Rr"><div class="stage ${s.card ? 'two' : ''}">
+      <div class="intro"><b class="p">Part ${s.part + 1}</b><h1>${PARTS[s.part][0]}</h1><p>${PARTS[s.part][1]}</p></div>
+      <div class="exr"><span class="face">${icon('user-round', 44)}</span><p id="sst" role="status"></p></div>
+      ${s.card ? '' : `<div class="asked"><small>${esc(s.topic)}</small><div class="zone" data-z="s${n}" id="sq">${esc(s.q)}</div><button class="link" id="ssh">Show the question</button></div>`}
+      <div class="slot"><div class="mine"><i class="dot"></i>${meter}<b id="stm"></b></div>${!o.timed && o.a[n]?.rec ? player(n) : ''}</div>
+      <div class="acts"><button class="btn main" id="sgo"></button><button class="btn" id="sag">${icon('rotate-ccw', 18)}${mic ? 'Record again' : 'Answer again'}</button><button class="btn" id="spr">${icon('clock', 18)}Take 1 minute to prepare</button><button class="btn" id="srp">${icon('volume-2', 18)}${o.timed ? 'Repeat the question' : 'Hear the question'}</button></div>
+      ${s.card ? `<div class="cue"><div class="topic talk zone" data-z="s${n}">${card()}</div><label>Your notes<textarea id="snt" placeholder="One minute to plan: a word or two for each point."></textarea></label></div>` : ''}
+      <p class="error">${(o.timed ? before : o.a[n])?.quiet ? `No sound was heard in ${o.timed ? 'your last' : 'this'} answer. Check that the right microphone is on.` : ''}</p>
+    </div></div>`,
+    end: finish,
+  });
+  if (s.card) { $('#snt').value = o.notes; $('#snt').oninput = (e) => { o.notes = e.target.value; save(); }; }
+  $('#sgo').onclick = () => next();
+  $('#srp').onclick = repeat;
+  $('#sag').onclick = () => { turn++; hush(); mine.pause(); answer(); };
+  $('#spr').onclick = () => { turn++; hush(); phase('prep', PREP); };
+  if ($('#ssh')) $('#ssh').onclick = () => { shown = true; drawS(); };
+  drawS();
+}
+function drawS() { // everything on the Speaking screen that changes with the phase
+  const box = $('.stage');
+  if (!box) return;
+  const o = S.S, s = asked(), exam = o.timed, last = o.n === Q.length, done = !!o.a[o.n], talk = ph === 'talk', free = !exam && ph === 'idle';
+  box.dataset.ph = ph;
+  $('#sst').textContent = {
+    ask: 'The examiner is speaking', go: 'The examiner is speaking', prep: 'Plan what you will say', wait: 'Thank you',
+    talk: mic ? 'Your turn. You are being recorded' : 'Your turn. This attempt is not recorded',
+    idle: exam ? 'The interview is paused' : done ? (o.a[o.n].rec ? 'Answer saved' : `You spoke for ${mmss(o.a[o.n].sec)}`) : s.card ? 'Read the card, then talk for one to two minutes' : 'Read or hear the question, then answer aloud',
+  }[ph];
+  $('#sgo').textContent = exam
+    ? { ask: s.card ? 'Start my minute now' : 'Answer now', go: 'Answer now', prep: 'Start speaking now', wait: 'One moment', idle: 'Continue', talk: last ? 'Finish the test' : s.card ? 'Finish my talk' : 'Next question' }[ph]
+    : { talk: 'Stop', prep: 'Start speaking now', wait: 'One moment', idle: done ? (last ? 'Finish' : 'Next question') : mic ? 'Record my answer' : 'Start speaking' }[ph];
+  $('#sgo').disabled = ph === 'wait';
+  $('#sag').hidden = !(free && done);
+  $('#spr').hidden = !(free && s.card && !done);
+  $('#srp').hidden = !!s.card || !(free || (exam && talk));
+  $('#srp').disabled = false;
+  $('.dot').hidden = !(talk && mic);
+  $('.lvl').hidden = !(talk && mic);
+  $('.mine').classList.toggle('off', !talk && ph !== 'prep');
+  $('#stm').textContent = talk || ph === 'prep' ? mmss(lim) : '';
+  if ($('.play', box)) { $('.play', box).hidden = !free; $('.mine').hidden = free; }
+  if ($('#sq')) { $('#sq').hidden = !shown; $('#ssh').hidden = shown; }
+}
+
+// Listening back to an answer. One player for the page, drawn in the row of the question it belongs to.
+const mine = new Audio();
+let cur = 0;
+const player = (n) => `<div class="play" data-play="${n}"><button class="ib round" aria-label="Play your answer">${icon('play')}</button><input type="range" min="0" max="${S.S.a[n].sec}" step="any" value="0" aria-label="Position in your answer"><span>${mmss(S.S.a[n].sec)}</span></div>`;
+function drawMine() {
+  $$('.play').forEach((p) => {
+    const on = +p.dataset.play === cur, b = $('button', p), sec = S.S.a[p.dataset.play]?.sec || 0;
+    b.innerHTML = icon(on && !mine.paused ? 'pause' : 'play');
+    $('input', p).value = on ? mine.currentTime : 0;
+    $('span', p).textContent = on && mine.currentTime ? `${mmss(mine.currentTime)} / ${mmss(sec)}` : mmss(sec);
+  });
+}
+for (const e of ['play', 'pause', 'timeupdate', 'ended']) mine.addEventListener(e, drawMine);
+app.addEventListener('click', async (e) => {
+  const b = e.target.closest('.play button'), n = b && +b.parentElement.dataset.play;
+  if (!b) return;
+  if (cur === n) { if (mine.paused) mine.play(); else mine.pause(); return; }
+  const f = await recall(n);
+  if (!f) { $('span', b.parentElement).textContent = 'This recording is no longer in the browser'; return; }
+  hush(); mine.pause();
+  mine.src = URL.createObjectURL(f); cur = n;
+  mine.play();
+});
+app.addEventListener('input', (e) => { const p = e.target.closest('.play'); if (p && +p.dataset.play === cur) mine.currentTime = +e.target.value; });
+
+// Speech to text on the site's server, one recording after the other, while the interview goes on.
+let job = null;
+const waiting = () => Q.map((_, i) => i + 1).filter((n) => { const a = S.S.a[n]; return a?.rec && !a.quiet && a.text == null && !a.err; });
+const transcribe = () => (SITE ? job ||= (async () => {
+  for (let n; (n = waiting()[0]);) {
+    const a = S.S.a[n];
+    try {
+      const f = await recall(n);
+      if (!f) throw new Error('the recording is no longer in this browser');
+      const ext = f.type.includes('mp4') ? 'mp4' : f.type.includes('ogg') ? 'ogg' : 'webm';
+      const r = await fetch(`/api/transcribe?filename=answer.${ext}`, { method: 'POST', headers: { 'Content-Type': f.type || 'audio/webm' }, body: f });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `error ${r.status}`);
+      a.text = d.text.trim(); a.m = d.metrics;
+    } catch (e) { a.err = e.message; }
+    save();
+    if (S.view === 'sresult') row(n);
+  }
+})().finally(() => { job = null; }) : Promise.resolve());
+
+/* ---------- speaking: result ---------- */
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const partS = (n) => Q.slice(0, n).filter((x) => x.part === Q[n - 1].part).length; // number inside its part
+function facts(a) {
+  const m = a.m;
+  if (!m?.words) return '';
+  return [plural(m.words, 'word'), m.wpm && `${m.wpm} words a minute`, m.pausesOver2s ? plural(m.pausesOver2s, 'long pause') : '', m.fillers ? plural(m.fillers, 'filler') + ' (um, uh)' : '', m.repetitions ? plural(m.repetitions, 'repeated word') : ''].filter(Boolean).join(', ');
+}
+function row(n) { // the text and numbers under one answer
+  const a = S.S.a[n], box = $(`.ans[data-n="${n}"]`);
+  if (!box || !a?.rec) return;
+  const t = $('textarea', box);
+  if (t && a.text != null && document.activeElement !== t) t.value = a.text;
+  if (t) t.placeholder = a.quiet ? 'No sound was heard in this recording.' : a.err ? 'Type what you said to have it marked.' : 'Turning your answer into text…';
+  $('.facts', box).textContent = a.err ? `This answer could not be turned into text: ${a.err}` : facts(a);
+  $('.facts', box).classList.toggle('bad', !!a.err);
+  progress();
+}
+function progress() {
+  const w = waiting().length, el = $('#sw');
+  if (el) el.textContent = w ? `Turning your recordings into text: ${plural(w, 'answer')} to go.` : '';
+}
+function sresult() {
+  K = 'S';
+  const o = S.S, ans = Object.keys(o.a).map(Number), taped = ans.filter((n) => o.a[n].rec), b = o.mark?.overall;
+  const notes = [o.pad.trim(), ...noteList().map(({ z, h }) => `${partName(z)}, “${h[3]}”: ${h[2]}`)].filter(Boolean).join('\n');
+  const item = (s, n) => `<div class="ans" data-n="${n}"><div class="stem"><span class="bdg">${partS(n)}</span><div class="tx">${s.card ? '<b>Your talk</b>' : esc(s.q)}</div></div>
+    ${o.a[n]?.rec ? `${player(n)}${SITE ? `<textarea aria-label="What you said in answer ${n}" rows="2" spellcheck="false"></textarea><p class="facts muted"></p>` : ''}` : `<p class="muted">${o.a[n] ? `You spoke for ${mmss(o.a[n].sec)}. This attempt was not recorded.` : 'No answer.'}</p>`}</div>`;
+  page('S', 'Speaking result', `<section class="sheet"><div class="head"><span class="disc">${icon('mic', 26)}</span><div><h1>${b != null ? `Speaking band ${bandText(b)}` : 'Speaking finished'}</h1>
+      <p class="muted" style="margin-top:6px">${ans.length} of ${Q.length} questions answered, ${took(o.used)}. <span id="sw"></span></p></div></div>
+      ${SITE && taped.length ? '<p style="margin-top:14px">Your answers appear below as text. Fix only what was misheard, and leave your own mistakes in, because the marker reads this text.</p>' : ''}
+      <div class="acts">${SITE && taped.length ? `<button class="btn ${b != null ? '' : 'main'}" id="mk">${b != null ? 'Mark again' : 'Mark my Speaking'}</button>` : ''}${SITE && taped.length ? `<button class="btn" id="cp">${icon('copy', 17)}<span>Copy my answers</span></button>` : ''}${o.timed ? '' : '<button class="btn" id="ag">Record more answers</button>'}<button class="btn" data-home>Back to the test</button></div><p class="error" id="me"></p>
+      <div id="sm"></div></section>
+    ${PARTS.map(([name], p) => `<section class="sheet"><h2>Part ${p + 1}: ${name}</h2>${p === 1 ? `<div class="topic talk">${card()}</div>` + (o.notes.trim() ? `<h3>Your notes</h3><div class="essay">${esc(o.notes)}</div>` : '') : ''}
+      ${Q.map((s, i) => (s.part !== p ? '' : (s.topic !== Q[i - 1]?.topic && !s.card ? `<h3 class="tp">${esc(s.topic)}</h3>` : '') + item(s, i + 1))).join('')}</section>`).join('')}
+    ${notes ? `<section class="sheet"><h2>Notepad</h2><div class="essay">${esc(notes)}</div></section>` : ''}`);
+  if (o.mark) renderResult($('#sm'), { ...o.mark, wordCount: null }, 'Speaking band');
+  taped.forEach((n) => {
+    row(n);
+    const t = $(`.ans[data-n="${n}"] textarea`), a = o.a[n];
+    if (t) t.oninput = () => { a.text = t.value; delete a.err; save(); };
+  });
+  if ($('#cp')) $('#cp').onclick = (e) => copy(e.currentTarget, `Please mark my Speaking for ${T.name} (${took(o.used)}).\n\n${Q.map((s, i) => `${s.card ? 'Part 2 card' : `Part ${s.part + 1}, question ${partS(i + 1)}`}: ${s.q}\nMe: ${o.a[i + 1]?.text || '(no answer)'}`).join('\n\n')}`);
+  if ($('#mk')) $('#mk').onclick = markSpeaking;
+  if ($('#ag')) $('#ag').onclick = () => { o.done = false; o.mark = null; go('home'); resume('S'); };
+  transcribe();
+}
+// Delivery of the whole interview, from the numbers of each answer.
+function delivery(l) {
+  const m = l.map((a) => a.m).filter((x) => x?.words), sum = (f) => m.reduce((t, x) => t + (f(x) || 0), 0);
+  if (!m.length) return null;
+  const words = sum((x) => x.words), time = sum((x) => (x.wpm ? x.words / x.wpm * 60 : x.durationSec));
+  return { words, durationSec: Math.round(sum((x) => x.durationSec)), wpm: time ? Math.round(words / time * 60) : null, pausesOver1s: sum((x) => x.pausesOver1s), pausesOver2s: sum((x) => x.pausesOver2s), longestPauseSec: Math.max(...m.map((x) => x.longestPauseSec || 0)), fillers: sum((x) => x.fillers), repetitions: sum((x) => x.repetitions) };
+}
+async function markSpeaking() {
+  const o = S.S, b = $('#mk'), here = () => S.view === 'sresult' && S.S === o;
+  b.disabled = true; $('#me').textContent = '';
+  try {
+    b.textContent = waiting().length ? 'Turning your answers into text…' : 'Marking…';
+    for (const a of Object.values(o.a)) if (a.text == null) delete a.err; // try those again
+    await transcribe();
+    const said = Q.map((s, i) => ({ s, n: i + 1, a: o.a[i + 1] })).filter((x) => x.a?.text?.trim());
+    const lost = Object.values(o.a).find((a) => a.err);
+    if (!said.length && lost) throw new Error(`your answers could not be turned into text (${lost.err})`);
+    if (countWords(said.map((x) => x.a.text).join(' ')) < 20) throw new Error('there are fewer than 20 words to mark');
+    if (here()) b.textContent = 'Marking…';
+    const name = (s, n) => (s.card ? 'Part 2, long turn' : `Part ${s.part + 1}, question ${partS(n)}`);
+    const mark = await postJSON('/api/mark/speaking', {
+      part: `1 to 3 (${said.length} answers from one interview)`,
+      questions: said.map(({ s, n }) => `${name(s, n)}: ${s.card ? [s.q, 'You should say:', ...SP.points, SP.end].join('\n') : s.q}`).join('\n'),
+      transcript: said.map(({ s, n, a }) => `[${name(s, n)}]\n${a.text.trim()}`).join('\n\n'),
+      metrics: delivery(said.map((x) => x.a)), pronunciationOverride: null, feedback: true,
+    });
+    o.mark = mark;
+    const h = S.hist.filter((x) => x.k === 'Speaking').pop();
+    if (mark.overall != null && h) { h.b = mark.overall; h.r = `${h.r.replace(/, band.*/, '')}, band ${bandText(mark.overall)}`; }
+    save();
+    if (here()) { sresult(); scrollTo(0, 0); }
+  } catch (e) {
+    if (!here()) return;
+    sresult();
+    $('#me').textContent = `Marking stopped: ${e.message}. Your recordings are saved, so you can try again.`;
+  }
+}
+
 /* ---------- listening ---------- */
 // Exam mode: the parts play in order, once. Practice mode and review: a player with full controls.
 const au = new Audio(), blobs = [];
@@ -696,7 +1104,7 @@ function clock() {
     }
     return;
   }
-  if (!o.timed) { put(`${Math.floor(o.used / 60)} min used`); return; }
+  if (!o.timed || k === 'S') { put(`${Math.floor(o.used / 60)} min used`); return; }
   const l = Math.max(0, Math.ceil(o.left));
   put(l > 300 ? `${Math.ceil(l / 60)} min left` : `${mmss(l)} left`);
   box.classList.toggle('low', l <= 600);
@@ -708,23 +1116,25 @@ setInterval(() => {
   const o = S[k];
   o.used += d;
   if (k === 'L') listenTick(d);
-  else if (o.timed) { o.left -= d; if (o.left <= 0) { o.used = 3600; closePop(true); dlg.close(); (k === 'R' ? endR : endW)(); return; } }
+  else if (o.timed && k !== 'S') { o.left -= d; if (o.left <= 0) { o.used = 3600; closePop(true); dlg.close(); (k === 'R' ? endR : endW)(); return; } }
   clock(); save();
 }, 1000);
 
 function render() {
   if (S.view !== 'listening') au.pause();
+  if (S.view !== 'speaking') leaveS();
+  mine.pause();
   if (sel) closePop(true);
   look();
-  ({ home, reading, writing, listening, rresult, lresult, wresult })[S.view]();
+  ({ home, reading, writing, listening, speaking, rresult, lresult, wresult, sresult })[S.view]();
   if (!VIEW[S.view]) drawPad();
 }
 function boot(d) {
   try { const s = d?.R ? d : JSON.parse(localStorage.getItem(KEY)); if (s) S = { ...S, ...s }; } catch { /* nothing saved */ }
-  for (const k of 'LRW') S[k] = { ...fresh[k](), ...S[k] };
+  for (const k of 'LRWS') S[k] = { ...fresh[k](), ...S[k] };
   // Reloading stays on the same screen. Arriving from the library shows the overview, or the paper named in the address.
-  const stay = d?.R || performance.getEntriesByType('navigation')[0]?.type === 'reload', want = VIEW[location.hash.slice(1)];
-  if (want || !stay || (S.view === 'listening' && !S.L.done)) S.view = 'home';
+  const stay = d?.R || performance.getEntriesByType('navigation')[0]?.type === 'reload', to = VIEW[location.hash.slice(1)], want = to === 'S' && !SP ? null : to;
+  if (want || !stay || S.view === 'speaking' || (S.view === 'listening' && !S.L.done) || (!SP && S.view === 'sresult')) S.view = 'home';
   last = Date.now();
   render();
   if (!want) return;

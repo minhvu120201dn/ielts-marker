@@ -157,7 +157,7 @@ function paperStatus(folder, k) {
   if (!o || !o.started) return { text: 'New' };
   if (!o.done) return { text: 'In progress', got: true };
   const h = (s.hist || []).filter((x) => x.k === PAPERS[k].name).map(readAttempt).pop();
-  if (k === 'W') return { text: h && h.b != null ? `Band ${bandText(h.b)}` : 'Written', got: true, b: h && h.b, d: h && h.d };
+  if ('WS'.includes(k)) return { text: h && h.b != null ? `Band ${bandText(h.b)}` : k === 'W' ? 'Written' : 'Recorded', got: true, b: h && h.b, d: h && h.d };
   return { text: h && h.s != null ? (paper ? `${h.s}/40, band ${bandText(h.b)}` : `${h.s}/40`) : 'Done', got: true, b: h && h.b, d: h && h.d };
 }
 

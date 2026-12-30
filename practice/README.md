@@ -29,7 +29,7 @@ and must stay on your computer.
 - `cover.jpg` (optional, 3:4), `audio/`, and any images the data refers to.
 
 `name` is "book, test": tests that share the part before the last comma are grouped under one book.
-Progress is saved in the browser under `ielts-` + `id`. The library finds it from the folder name with
+Progress is saved in the browser under `ielts-` + `id` (Speaking recordings in its IndexedDB, `ielts-recordings`). The library finds it from the folder name with
 `-test` shortened to `-t`, so the folder `book-1-test2` needs the id `book-1-t2`.
 
 ## TEST
@@ -42,6 +42,8 @@ Progress is saved in the browser under `ielts-` + `id`. The library finds it fro
 | `listening` | `parts` (`audio`, `wait` seconds after the part, `script`, `groups`), `key`, `either`, `show` (how to print an answer) |
 | `script` | The audioscript of a Listening part: a list of page images, or lines `[seconds, "Speaker", "text"]` where `<u data-n="7">` marks the words that answer question 7 |
 | `writing` | Two tasks: `mins`, `min` (words), `pre`, `topic` (paragraphs), `post`, `img`, `alt` |
+| `speaking` | `topic` and `qs` for Part 1, the Part 2 `card` ("Describe ..."), its `points` and `end`, and `talk` for Part 3: `[[topic, [questions]], [topic, [questions]]]`. Leave it out and the test has no Speaking paper |
+| `speaking.voice` | Optional recording of the examiner: `src`, one audio file, and `at`, which gives the start and end in seconds of each sentence: `{ "Thank you.": [103.4, 104.6], ... }`. `interview()` in common.js lists the sentences. Without it the browser's own English voice reads the questions |
 
 Question groups have `q` (first and last number), `ins` (instructions), `type` and the fields for that type:
 

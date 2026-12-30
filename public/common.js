@@ -9,6 +9,8 @@ const ICONS = {
   'book-open': '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/>',
   'pen-line': '<path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
   'mic': '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
+  'mic-off': '<path d="M12 19v3"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M16.95 16.95A7 7 0 0 1 5 12v-2"/><path d="M18.89 13.23A7 7 0 0 0 19 12v-2"/><path d="m2 2 20 20"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/>',
+  'user-round': '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
   'clock': '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   'notebook-pen': '<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/>',
   'highlighter': '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
@@ -36,11 +38,12 @@ const ICONS = {
 const icon = (name, size = 20) =>
   `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
-// The three papers of a practice test. `file` codes L, R and W are used in saved progress.
+// The four papers of a practice test. The codes L, R, W and S are used in saved progress.
 const PAPERS = {
   L: { name: 'Listening', path: 'listening', icon: 'headphones', about: '4 parts, 40 questions, about 30 minutes' },
   R: { name: 'Reading', path: 'reading', icon: 'book-open', about: '3 passages, 40 questions, 60 minutes' },
   W: { name: 'Writing', path: 'writing', icon: 'pen-line', about: '2 tasks, 60 minutes' },
+  S: { name: 'Speaking', path: 'speaking', icon: 'mic', about: '3 parts, 11 to 14 minutes' },
 };
 
 const LOGO = '<svg width="34" height="34" viewBox="0 0 40 40" fill="none" stroke-width="5" aria-hidden="true"><path d="M22 3.6A16.5 16.5 0 0 1 36.4 18" stroke="#4fc3d3"/><path d="M36.4 22A16.5 16.5 0 0 1 22 36.4" stroke="#6fcf8f"/><path d="M18 36.4A16.5 16.5 0 0 1 3.6 22" stroke="#f3b562"/><path d="M3.6 18A16.5 16.5 0 0 1 18 3.6" stroke="#ee86a4"/><path d="m13.5 20.5 4.5 4.5 8.5-9.5" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -73,6 +76,28 @@ function readAttempt(h) {
   return { ...h, s: h.s ?? (m ? +m[1] : null), b: h.b ?? (m && m[2] ? +m[2] : null) };
 }
 const bandText = (b) => (b == null ? 'below 2.5' : b.toFixed(1));
+
+// ---------- the Speaking interview ----------
+// A book prints only the topics, the questions and the card. This adds what the examiner says around them. Each step is one
+// answer: `q` as printed, and `say`, the sentences spoken (the last one is the question itself). A test's recorded voice is
+// looked up by these sentences, so changing one means recording it again.
+const EXAMINER = {
+  opening: ['Do you work, or are you a student?', 'What do you like most about your work or your studies?'],
+  start: 'All right? Remember, you have one to two minutes for this, so don’t worry if I stop you. I’ll tell you when the time is up. Can you start speaking now, please?',
+  thanks: 'Thank you.',
+  end: 'Thank you very much. That is the end of the speaking test.',
+};
+function interview(s) {
+  const low = (t) => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+  const aloud = (q) => q.replace(/\s*\[Why\/Why not\?\]/i, ' Why, or why not?').replace(/\s*\[Why\?\]/i, ' Why?');
+  const steps = (part, topic, qs, lead) => qs.map((q, i) => ({ part, topic, q, say: i ? [aloud(q)] : [lead, aloud(q)] }));
+  return [
+    ...steps(0, 'Opening questions', EXAMINER.opening, 'Hello. In this first part of the test, I’d like to ask you some questions about yourself. Let’s talk about what you do.'),
+    ...steps(0, s.topic, s.qs, `Now, let’s talk about ${low(s.topic)}.`),
+    { part: 1, topic: s.card, q: s.card, card: true, say: ['Now, I’m going to give you a topic, and I’d like you to talk about it for one to two minutes. Before you talk, you’ll have one minute to think about what you’re going to say. You can make some notes if you wish.', s.card.replace(/^Describe/, 'I’d like you to describe')] },
+    ...s.talk.flatMap(([topic, qs], i) => steps(2, topic, qs, i ? `Now, let’s talk about ${low(topic)}.` : `We’ve been talking about your topic, and I’d like to ask you some more general questions related to it. Let’s consider, first of all, ${low(topic)}.`)),
+  ];
+}
 
 // ---------- tiny Markdown renderer for feedback ----------
 const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>').replace(/-&gt;/g, '\u2192');
