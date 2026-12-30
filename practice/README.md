@@ -39,7 +39,8 @@ Progress is saved in the browser under `ielts-` + `id`. The library finds it fro
 | `passages` | Reading passages: `title`, `lead`, `paras` (text, a list of texts, or `{ "h": "Heading" }`), `letters` (label paragraphs A, B, C), `note` (footnotes), `groups`. These texts may hold `<i>` and `<b>`; other markup shows as typed |
 | `key` | Reading answers: `{ "1": ["jewellery", "jewelry"], ... }`. Any listed spelling counts |
 | `either` | Questions whose answers may come in any order: `[[20, 21]]` |
-| `listening` | `parts` (`audio`, `wait` seconds after the part, `script` images, `groups`), `key`, `either`, `show` (how to print an answer) |
+| `listening` | `parts` (`audio`, `wait` seconds after the part, `script`, `groups`), `key`, `either`, `show` (how to print an answer) |
+| `script` | The audioscript of a Listening part: a list of page images, or lines `[seconds, "Speaker", "text"]` where `<u data-n="7">` marks the words that answer question 7 |
 | `writing` | Two tasks: `mins`, `min` (words), `pre`, `topic` (paragraphs), `post`, `img`, `alt` |
 
 Question groups have `q` (first and last number), `ins` (instructions), `type` and the fields for that type:

@@ -140,6 +140,13 @@ mark.n { border-bottom:2px solid var(--no); }
 .res .ic { display:inline; vertical-align:-3px; stroke-width:3.5; }
 .res { display:inline-block; margin-left:8px; font-weight:800; font-size:.94em; white-space:normal; }
 .ok { color:var(--ok); } .bad { color:var(--no); }
+.ln { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; align-items:start; padding:6px 10px; border-radius:12px; scroll-margin:60px; }
+.ln p { margin:0; }
+.ln button { min-height:30px; padding:0 10px; border:1px solid var(--line); border-radius:999px; background:var(--bg); color:var(--sk); font-size:14px; font-weight:700; font-variant-numeric:tabular-nums; }
+.ln button:hover { border-color:var(--sk); }
+.ln.on { background:var(--bg); box-shadow:0 0 0 2px var(--sk); }
+.ln u { text-decoration-thickness:2px; text-underline-offset:4px; text-decoration-color:var(--sk); }
+.ln u::before { content:attr(data-n); display:inline-block; margin-right:4px; padding:0 6px; border-radius:9px; background:var(--sk); color:var(--on); font-size:12px; font-weight:800; line-height:18px; vertical-align:1px; }
 .scr { display:block; width:100%; background:#fff; border-radius:8px; margin-bottom:4px; }
 
 /* writing */

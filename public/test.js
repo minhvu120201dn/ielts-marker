@@ -266,6 +266,7 @@ function focusQ(n) {
   at = n; nav();
   const q = spot(n);
   q?.scrollIntoView({ block: 'center' });
+  $(`.lines u[data-n="${n}"]`)?.scrollIntoView({ block: 'center' });
   if (!matchMedia('(pointer:coarse)').matches) ($('input:checked, select', q) || $('input', q))?.focus({ preventScroll: true });
 }
 function jump(n) {
@@ -301,7 +302,7 @@ function nav() {
 
 /* ---------- highlights and notes ---------- */
 // S[paper].hl[zone] is a list of [start, end, note, text]. Offsets count the characters of the zone's own text, so they
-// stay right whatever else changes on the page. Zones: "0" passage 1, "q0" questions of part 1, "t0" writing task 1.
+// stay right whatever else changes on the page. Zones: "0" passage 1, "q0" questions of part 1, "t0" writing task 1, "s0" script of part 1.
 const NOT_TEXT = 'select, button, textarea, .res, .bdg';
 function textNodes(z) {
   const w = document.createTreeWalker(z, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest(NOT_TEXT) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)), out = [];
@@ -627,6 +628,18 @@ function listenTick(d) {
   if (!L.timed) return;
   if (L.phase === 'wait') { L.wait -= d; if (L.wait <= 0) nextPart(); } else if (loaded === L.ap && au.currentTime) L.at = au.currentTime;
 }
+// The audioscript of a part: page images, or lines of [seconds, speaker, text] that follow the recording.
+const script = (lines, i) => (typeof lines[0] === 'string'
+  ? lines.map((x, j) => `<img class="scr" src="${x}" alt="Audioscript for Part ${i + 1}, page ${j + 1}">`).join('')
+  : `<div class="zone lines" data-z="s${i}">${lines.map(([t, who, text]) => `<div class="ln" data-at="${t}"><button aria-label="Play from ${mmss(t)}">${mmss(t)}</button><p>${who ? `<b>${esc(who)}:</b> ` : ''}${text}</p></div>`).join('')}</div>`);
+function follow() { // marks the line being spoken, and scrolls with it while the line before it is on screen
+  const l = $$('.ln'), i = l.findLastIndex((x) => +x.dataset.at <= au.currentTime + 0.15), was = l.findIndex((x) => x.classList.contains('on'));
+  if (i === was) return;
+  const pane = $('#L').getBoundingClientRect(), r = l[was]?.getBoundingClientRect(), near = !r || (r.bottom > pane.top && r.top < pane.bottom);
+  l[was]?.classList.remove('on');
+  l[i]?.classList.add('on');
+  if (!au.paused && near) l[i]?.scrollIntoView({ block: 'nearest' });
+}
 function drawPlayer() {
   const D = au.duration || 0, free = $('#pp');
   if ($('#pg')) $('#pg').style.width = (S.L.phase === 'wait' ? 100 : D ? au.currentTime / D * 100 : 0) + '%';
@@ -635,6 +648,7 @@ function drawPlayer() {
   free.setAttribute('aria-label', au.paused ? 'Play' : 'Pause');
   $('#sk').max = D || 1; $('#sk').value = au.currentTime;
   $('#pt').textContent = audioFail ? 'Audio could not load' : D ? `${mmss(au.currentTime)} / ${mmss(D)}` : 'Loading';
+  if ($('.ln')) follow();
 }
 for (const e of ['play', 'pause', 'timeupdate', 'loadedmetadata']) au.addEventListener(e, () => { drawPlayer(); if (e !== 'timeupdate') clock(); });
 function listening() {
@@ -646,7 +660,7 @@ function listening() {
   const intro = `<div class="intro solo"><h1>Part ${i + 1}</h1><p>Listen and answer <b>Questions ${l[0]}–${l.at(-1)}</b>.</p></div>`;
   shell('L', {
     bar, tabs: ['Script', 'Questions'],
-    left: L.done ? `<div class="intro"><b class="p">Part ${i + 1}</b><h1>Audioscript</h1><p>Underlined words in the script give each answer.</p></div>${p.script.map((x, j) => `<img class="scr" src="${x}" alt="Audioscript for Part ${i + 1}, page ${j + 1}">`).join('')}` : '',
+    left: L.done ? `<div class="intro"><b class="p">Part ${i + 1}</b><h1>Audioscript</h1><p>Underlined words in the script give each answer.${typeof p.script[0] === 'string' ? '' : ' Choose a time to listen from there.'}</p></div>${script(p.script, i)}` : '',
     right: questions(i, p, !L.done).replace('<div class="zone', (L.done ? '' : intro) + '<div class="zone'),
     end: () => submit(L, L.timed && !(L.ap === 3 && L.phase === 'wait') ? 'The recording has not finished. ' : '', endL),
   });
@@ -659,6 +673,7 @@ function listening() {
   $('#sk').oninput = (e) => { au.currentTime = +e.target.value; };
   $('#sp').value = loaded === i ? au.playbackRate : 1;
   $('#sp').onchange = (e) => { au.playbackRate = +e.target.value; };
+  if ($('.lines')) $('.lines').onclick = (e) => { const b = e.target.closest('.ln button'); if (b) { au.currentTime = +b.parentElement.dataset.at; au.play(); } };
   drawPlayer();
 }
 
