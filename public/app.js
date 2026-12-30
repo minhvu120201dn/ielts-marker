@@ -168,6 +168,7 @@ $('s-transcribe').addEventListener('click', async () => {
     $('s-transcript').value = data.text;
     lastMetrics = data.metrics;
     renderMetrics(data.metrics);
+    $('s-result').innerHTML = data.warning ? `<div class="error">${esc(data.warning)}</div>` : '';
   } catch (e) {
     $('s-result').innerHTML = `<div class="error">${esc(e.message)}</div>`;
   } finally { busy(btn, false); }

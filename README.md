@@ -43,12 +43,15 @@ so the Pronunciation band is an estimate from timing and transcription glitches,
 ## Use Qwen (or any OpenAI-compatible model) instead of OpenAI
 
 Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in `.env` (for example a Bifrost gateway serving
-`vllm/qwen3.8-27b`). The app then copies how the Decisions API works with ordinary chat calls:
+`vllm/qwen4-35b-a3b`). The app then copies how the Decisions API works with ordinary chat calls:
 
 - each criterion and each yes/no check is its own call, and the reply is a single token (a band digit, or Yes/No),
 - the token log-probabilities give a probability for every band, so the score is a weighted average with a confidence, just like a Decisions `score` answer,
 - every call starts with the same prefix (all four criteria with every band descriptor, then the candidate's answer), so the gateway's prefix cache keeps the extra calls cheap,
-- Qwen's "thinking" mode is switched off (`enable_thinking: false`); if the gateway does not return logprobs, the generated digit is used and confidence shows as blank.
+- logprobs wobble a little between runs even at temperature 0, so each band question is asked `LLM_SAMPLES` times (default 3) and the probabilities are averaged,
+- thinking is switched off with `reasoning_effort: "none"` (set `LLM_THINKING_PARAM=chat_template_kwargs` for plain vLLM + Qwen3),
+- Bifrost's auto-attached MCP tools are switched off with an empty `x-bf-mcp-include-tools` header; otherwise the model may answer with a tool call,
+- if the gateway does not return logprobs, the generated digit is used and confidence shows as blank.
 
 Feedback uses the same model.
 

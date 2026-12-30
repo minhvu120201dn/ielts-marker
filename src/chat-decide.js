@@ -11,17 +11,35 @@
 // If the endpoint does not return logprobs, it falls back to the generated digit.
 
 const BASE = () => (process.env.LLM_BASE_URL || '').replace(/\/+$/, '');
-const MODEL = () => process.env.LLM_MODEL || 'vllm/qwen3.8-27b';
+const MODEL = () => process.env.LLM_MODEL || 'vllm/qwen4-35b-a3b';
 const CONCURRENCY = () => Math.max(1, Number(process.env.LLM_CONCURRENCY || 4));
-// Qwen3-family models "think" before answering unless told not to.
-const NO_THINK = () => process.env.LLM_DISABLE_THINKING !== '0';
+// Logprobs vary a little between runs even at temperature 0, so each band
+// question is asked several times and the probabilities are averaged.
+const SAMPLES = () => Math.max(1, Number(process.env.LLM_SAMPLES || 3));
+// How to switch off "thinking" for reasoning models:
+//   reasoning_effort (default)   -> "reasoning_effort": "none"   (Bifrost + Qwen4)
+//   chat_template_kwargs         -> {"enable_thinking": false}   (plain vLLM + Qwen3)
+//   off                          -> send nothing
+const THINKING_PARAM = () => process.env.LLM_THINKING_PARAM || 'reasoning_effort';
+// Extra headers as JSON. Default turns off Bifrost's auto-attached MCP tools,
+// which otherwise make the model answer with a tool call instead of a digit.
+function extraHeaders() {
+  if (process.env.LLM_EXTRA_HEADERS === undefined) return { 'x-bf-mcp-include-tools': '' };
+  try {
+    return JSON.parse(process.env.LLM_EXTRA_HEADERS || '{}');
+  } catch {
+    throw new Error('LLM_EXTRA_HEADERS must be JSON, e.g. {"x-bf-mcp-include-tools":""}');
+  }
+}
 
 async function chat(body) {
   const payload = { model: MODEL(), temperature: 0, ...body };
-  if (NO_THINK()) payload.chat_template_kwargs = { enable_thinking: false, ...(payload.chat_template_kwargs || {}) };
+  const tp = THINKING_PARAM();
+  if (tp === 'reasoning_effort') payload.reasoning_effort = 'none';
+  else if (tp === 'chat_template_kwargs') payload.chat_template_kwargs = { enable_thinking: false };
   const res = await fetch(`${BASE()}/chat/completions`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.LLM_API_KEY}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.LLM_API_KEY}`, ...extraHeaders() },
     body: JSON.stringify(payload),
   });
   const text = await res.text();
@@ -77,6 +95,23 @@ function normalise(token, allowed) {
 const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 async function answerScore(prefix, input, q) {
+  const runs = [];
+  for (let i = 0; i < SAMPLES(); i++) runs.push(await answerScoreOnce(prefix, input, q));
+  const ok = runs.filter((r) => r.type === 'score');
+  if (!ok.length) return runs[0];
+  const usage = runs.reduce((u, r) => ({ prompt_tokens: u.prompt_tokens + (r.usage?.prompt_tokens || 0), completion_tokens: u.completion_tokens + (r.usage?.completion_tokens || 0) }), { prompt_tokens: 0, completion_tokens: 0 });
+  const withProbs = ok.filter((r) => r.probabilities);
+  if (withProbs.length) {
+    const avg = {};
+    for (const r of withProbs) for (const [k, p] of Object.entries(r.probabilities)) avg[k] = (avg[k] || 0) + p / withProbs.length;
+    const score = Object.entries(avg).reduce((s, [k, p]) => s + Number(k) * p, 0);
+    return { type: 'score', name: q.name, score, confidence: Math.max(...Object.values(avg)), probabilities: avg, samples: withProbs.length, usage };
+  }
+  const score = ok.reduce((s, r) => s + r.score, 0) / ok.length;
+  return { type: 'score', name: q.name, score, confidence: null, samples: ok.length, usage };
+}
+
+async function answerScoreOnce(prefix, input, q) {
   const n = q.levels.length;
   const allowed = DIGITS.slice(0, n);
   const data = await chat({

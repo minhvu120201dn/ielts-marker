@@ -60,6 +60,7 @@ async function markWriting(body) {
 async function markSpeaking(body) {
   const transcript = String(body.transcript || '').trim();
   if (!transcript) throw Object.assign(new Error('No transcript to mark.'), { status: 400 });
+  if (S.countWords(transcript) < 8) throw Object.assign(new Error('Too little speech to mark (under 8 words). Check that your microphone recorded you.'), { status: 400 });
   const input = S.buildSpeakingInput({ part: body.part, questions: String(body.questions || ''), transcript, metrics: body.metrics || null });
   const decision = await ai.decide({ input, questions: S.buildQuestions('speaking'), rules: S.EXAMINER_RULES });
   const result = S.parseAnswers('speaking', decision);
@@ -90,7 +91,10 @@ const server = http.createServer(async (req, res) => {
       const buffer = await readBody(req, MAX_AUDIO);
       if (!buffer.length) return send(res, 400, { error: 'Empty audio.' });
       const filename = path.basename(url.searchParams.get('filename') || 'answer.webm');
-      return send(res, 200, await ai.transcribe({ buffer, filename, mime: req.headers['content-type'] }));
+      const t = await ai.transcribe({ buffer, filename, mime: req.headers['content-type'] });
+      // Whisper "hears" words like "you" in silence; flag recordings with almost no speech.
+      if (S.countWords(t.text) < 8) t.warning = 'Almost no speech was detected. Check your microphone and record again.';
+      return send(res, 200, t);
     }
     if (req.method === 'POST' && url.pathname === '/api/mark/speaking') {
       const body = JSON.parse((await readBody(req, MAX_JSON)).toString('utf8') || '{}');

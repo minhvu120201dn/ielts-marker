@@ -10,7 +10,7 @@ function fakeGateway(handler) {
     req.on('data', (c) => (b += c));
     req.on('end', () => {
       const body = JSON.parse(b);
-      seen.push({ body, auth: req.headers.authorization });
+      seen.push({ body, auth: req.headers.authorization, mcp: req.headers['x-bf-mcp-include-tools'] });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(handler(body)));
     });
@@ -45,14 +45,16 @@ test('band score = probability-weighted digits; predicates from Yes/No', async (
       assert.ok(Math.abs(tr.score - (6 * 0.6 + 7 * 0.3 + 5 * 0.1) / 1.0) < 0.02, String(tr.score));
       assert.ok(Math.abs(tr.confidence - 0.6) < 0.01);
       assert.ok(Math.abs(d.answers.find((a) => a.name === 't2_position').probability - 0.7) < 0.01);
-      assert.strictEqual(seen.length, qs.length); // one call per question
+      const nScore = qs.filter((q) => q.type === 'score').length;
+      assert.strictEqual(seen.length, qs.length + nScore * 2); // band questions sampled 3x
       assert.strictEqual(seen[0].auth, 'Bearer test-key');
-      assert.deepStrictEqual(seen[0].body.chat_template_kwargs, { enable_thinking: false });
+      assert.strictEqual(seen[0].body.reasoning_effort, 'none');
+      assert.strictEqual(seen[0].mcp, ''); // Bifrost tools opted out
       // every call shares the same prefix containing ALL criteria
       const sys = new Set(seen.map((s) => s.body.messages[0].content));
       assert.strictEqual(sys.size, 1);
       for (const c of ['band_TR', 'band_CC', 'band_LR', 'band_GRA']) assert.ok([...sys][0].includes(c));
-      assert.strictEqual(d.usage.input_tokens, 100 * qs.length);
+      assert.strictEqual(d.usage.input_tokens, 100 * seen.length);
       const parsed = S.parseAnswers('task2', d);
       assert.strictEqual(parsed.criteria[0].band, 6);
     }
