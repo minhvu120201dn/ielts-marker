@@ -21,7 +21,7 @@ const HOST = process.env.HOST || '127.0.0.1'; // Docker sets 0.0.0.0
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_JSON = 2 * 1024 * 1024; // essays + optional chart image
 const MAX_AUDIO = 25 * 1024 * 1024; // OpenAI transcription upload limit
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 // Practice tests (Listening/Reading pages) live outside the repo: book content is copyrighted.
 const PRACTICE = path.resolve(process.env.PRACTICE_DIR || path.join(__dirname, 'practice'));
 

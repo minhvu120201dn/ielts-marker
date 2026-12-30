@@ -13,6 +13,8 @@ services:
     volumes:
       # Listening/Reading practice tests stay on this computer (book content is copyrighted).
       - ./practice:/app/practice:ro
+      # Serve the web pages from this folder, so page changes show after a refresh without a rebuild.
+      - ./public:/app/public:ro
     depends_on:
       - whisper
     restart: unless-stopped
