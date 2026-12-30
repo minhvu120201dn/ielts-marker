@@ -17,7 +17,8 @@ const TRANSCRIBE_BASE = (process.env.TRANSCRIBE_BASE_URL || '').replace(/\/+$/, 
 const TRANSCRIBE_MODEL = process.env.TRANSCRIBE_MODEL || 'whisper-1';
 
 const isMock = () => process.env.MOCK === '1' || PROVIDER === 'mock';
-const transcribeMock = () => process.env.MOCK === '1' || (!TRANSCRIBE_BASE && !process.env.OPENAI_API_KEY);
+const transcribeMock = () => process.env.MOCK === '1' || PROVIDER === 'mock';
+const transcribeReady = () => transcribeMock() || !!TRANSCRIBE_BASE || !!process.env.OPENAI_API_KEY;
 
 async function call(path, init, base = BASE, key = process.env.OPENAI_API_KEY) {
   const res = await fetch(`${base}${path}`, {
@@ -61,6 +62,9 @@ const FILLER_PROMPT = 'Umm, let me think like, hmm... Okay, uh, here is what I a
 
 async function transcribe({ buffer, filename, mime }) {
   if (transcribeMock()) return mockTranscript();
+  if (!transcribeReady()) {
+    throw Object.assign(new Error('Speech-to-text is not set up. Set TRANSCRIBE_BASE_URL (Docker does this for you) or OPENAI_API_KEY.'), { status: 503 });
+  }
   const form = new FormData();
   form.append('file', new Blob([buffer], { type: mime || 'audio/webm' }), filename || 'answer.webm');
   form.append('model', TRANSCRIBE_MODEL);
@@ -160,4 +164,4 @@ function mockTranscript() {
   };
 }
 
-module.exports = { decide, transcribe, explain, speechMetrics, isMock, PROVIDER, DECISION_MODEL, TRANSCRIBE_MODEL, FEEDBACK_MODEL, TRANSCRIBE_BASE };
+module.exports = { transcribeReady, decide, transcribe, explain, speechMetrics, isMock, PROVIDER, DECISION_MODEL, TRANSCRIBE_MODEL, FEEDBACK_MODEL, TRANSCRIBE_BASE };

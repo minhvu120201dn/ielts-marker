@@ -22,3 +22,13 @@ test('end-to-end in mock mode', async (t) => {
   const trav = await fetch(base + '/..%2f..%2fetc/passwd');
   assert.strictEqual(trav.status, 404);
 });
+
+test('real provider without speech-to-text refuses instead of using the sample transcript', async () => {
+  const { execFileSync } = require('child_process');
+  const out = execFileSync(process.execPath, ['-e', `
+    process.env.LLM_BASE_URL='http://127.0.0.1:1/v1';
+    const ai=require('./src/openai');
+    ai.transcribe({buffer:Buffer.from('x')}).then(()=>console.log('MOCKED'),e=>console.log('ERR',e.status));
+  `], { cwd: require('path').join(__dirname, '..'), env: { PATH: process.env.PATH } }).toString();
+  require('assert').match(out, /ERR 503/);
+});

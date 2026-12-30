@@ -14,7 +14,7 @@ fetch('/api/status').then((r) => r.json()).then((s) => {
   const el = $('status');
   el.textContent = s.mock
     ? 'Demo mode: no model configured on the server, so scores are random placeholders.'
-    : `Decision model: ${s.decisionModel} · Transcription: ${s.transcribeModel}${s.feedbackModel ? ' · Feedback: ' + s.feedbackModel : ''}`;
+    : `Decision model: ${s.decisionModel} · Transcription: ${s.transcribeModel || 'not set up'}${s.feedbackModel ? ' · Feedback: ' + s.feedbackModel : ''}`;
   if (s.mock) el.classList.add('mock');
 });
 

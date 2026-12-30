@@ -81,7 +81,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (req.method === 'GET' && url.pathname === '/api/status') {
-      return send(res, 200, { mock: ai.isMock(), provider: ai.PROVIDER, decisionModel: ai.DECISION_MODEL, transcribeModel: ai.TRANSCRIBE_MODEL, feedbackModel: process.env.FEEDBACK === '0' ? null : ai.FEEDBACK_MODEL });
+      return send(res, 200, { mock: ai.isMock(), provider: ai.PROVIDER, decisionModel: ai.DECISION_MODEL, transcribeModel: ai.transcribeReady() ? (ai.TRANSCRIBE_BASE ? 'local whisper' : ai.TRANSCRIBE_MODEL) : null, feedbackModel: process.env.FEEDBACK === '0' ? null : ai.FEEDBACK_MODEL });
     }
     if (req.method === 'POST' && url.pathname === '/api/mark/writing') {
       const body = JSON.parse((await readBody(req, MAX_JSON)).toString('utf8') || '{}');
