@@ -1,0 +1,35 @@
+# Start:  docker compose up -d --build
+# Open:   http://localhost:3000
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      TRANSCRIBE_BASE_URL: http://whisper:9000/v1
+      TRANSCRIBE_API_KEY: ${WHISPER_API_KEY:-local-whisper-key}
+    ports:
+      - "127.0.0.1:3000:3000"   # only reachable from this computer
+    volumes:
+      # Listening/Reading practice tests stay on this computer (book content is copyrighted).
+      - ./practice:/app/practice:ro
+      # Serve the web pages from this folder, so page changes show after a refresh without a rebuild.
+      - ./public:/app/public:ro
+    depends_on:
+      - whisper
+    restart: unless-stopped
+
+  # Local speech-to-text (OpenAI-compatible, word timestamps). Runs on CPU.
+  # First start downloads the model (~460 MB for "small").
+  whisper:
+    image: hwdsl2/whisper-server
+    environment:
+      WHISPER_MODEL: ${WHISPER_MODEL:-small}
+      # The Whisper server requires a key. Its port is not published, so only the app can reach it.
+      WHISPER_API_KEY: ${WHISPER_API_KEY:-local-whisper-key}
+    volumes:
+      - whisper-data:/var/lib/whisper
+    restart: unless-stopped
+
+volumes:
+  whisper-data:

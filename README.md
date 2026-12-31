@@ -40,12 +40,40 @@ Turn it off with `FEEDBACK=0`.
 so the Pronunciation band is an estimate from timing and transcription glitches, marked
 "text-only estimate". If a teacher rates your pronunciation, enter it and it replaces the estimate.
 
-## Run it
+## Use any OpenAI-compatible model instead
+
+Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in `.env`. Any endpoint that speaks the OpenAI
+`/chat/completions` format works: a provider's own API, a self-hosted server such as vLLM, or a gateway.
+The app then copies how the Decisions API works with ordinary chat calls:
+
+- each criterion and each yes/no check is its own call, and the reply is a single token (a band digit, or Yes/No),
+- the token log-probabilities give a probability for every band, so the score is a weighted average with a confidence, just like a Decisions `score` answer,
+- every call starts with the same prefix (all four criteria with every band descriptor, then the candidate's answer), so the gateway's prefix cache keeps the extra calls cheap,
+- logprobs wobble a little between runs even at temperature 0, so each band question is asked `LLM_SAMPLES` times (default 3) and the probabilities are averaged,
+- for reasoning models, set `LLM_THINKING_PARAM` so answers stay one token: `reasoning_effort` sends `"reasoning_effort": "none"`, `chat_template_kwargs` sends `{"enable_thinking": false}` (vLLM),
+- `LLM_EXTRA_HEADERS` adds request headers as JSON if your endpoint needs any, for example to stop it attaching its own tools,
+- logprobs (`logprobs` + `top_logprobs`) make scores more precise; the endpoint should support them,
+- if the gateway does not return logprobs, the generated digit is used and confidence shows as blank.
+
+Feedback uses the same model.
+
+## Run with Docker (recommended)
+
+```bash
+cp .env.example .env      # fill in LLM_* (or OPENAI_API_KEY)
+docker compose up -d --build
+```
+
+Open http://localhost:3000. Compose also starts a local Whisper server (`hwdsl2/whisper-server`, CPU)
+for Speaking, so audio never leaves your computer. The first start downloads the Whisper model
+(about 460 MB for `small`). Logs: `docker compose logs -f app`. Stop: `docker compose down`.
+
+## Run without Docker
 
 Needs Node 20 or newer. No packages to install.
 
 ```bash
-cp .env.example .env      # put your OPENAI_API_KEY in .env
+cp .env.example .env      # fill in your keys
 npm start                 # http://localhost:3000
 ```
 
@@ -67,7 +95,9 @@ model rates and cost more than the marking itself.
 - `src/scoring.js`: builds the Decisions request, parses answers, rounding
 - `src/openai.js`: Decisions, transcription and feedback calls, plus demo mode
 - `server.js`: zero-dependency HTTP server
-- `public/`: the website
+- `public/`: the website. `style.css` and `common.js` (header, icons, marking result) are shared by every page
+- `public/test.js`, `public/test.css`: the practice test engine used by the pages in `practice/`
+- `practice/`: your own practice tests, not in git (see `practice/README.md`)
 
 ## Known limits
 
